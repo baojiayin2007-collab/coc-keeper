@@ -735,7 +735,7 @@ function viewSheets(){
   const f=(k,lab,type,more)=>`<label class="field"><span class="label">${lab}</span><input type="${type||'text'}" ${b('investigators',id,k,(type==='number'?'data-num ':'')+(more||''))} value="${esc(v[k]??'')}"></label>`;
   const head=`<section class="roster" id="roster">${rosterHTML()}</section>${tools}
   <section class="card sheethead">
-    <header><h2>${esc(v.name||'未命名调查员')}</h2><span class="muted small" id="headOcc">${esc(v.occupation||'')}</span><span class="sp"></span><button class="btn sm" data-act="randChars">随机属性</button><button class="btn sm" data-act="expPdf">导出 PDF</button><button class="btn sm" data-act="expXlsx">导出表格</button><button class="btn sm" data-act="exportInv">复制人物卡</button><button class="btn sm danger" data-act="delInv">删除</button></header>
+    <header><h2>${esc(v.name||'未命名调查员')}</h2><span class="muted small" id="headOcc">${esc(v.occupation||'')}</span><span class="sp"></span><button class="btn sm" data-act="randChars">随机属性</button><button class="btn sm" data-act="expPdf">导出 PDF</button><button class="btn sm" data-act="exportInv">复制人物卡</button><button class="btn sm danger" data-act="delInv">删除</button></header>
     ${state.ui.exp?`<div><label class="label" for="expText">复制没成功，请手动全选复制下面的内容</label><textarea id="expText" rows="3" readonly>${esc(state.ui.exp)}</textarea></div>`:''}
     <div class="vitals" id="vitals">${vitalsHTML(id,v)}</div>
     <div class="row small"><span id="sanDay">${sanDayHTML(v)}</span><button type="button" class="btn sm" data-act="newDay">新的一天</button><span class="sp grow"></span>${FLAGS.map(x=>`<button type="button" class="pill ${fl[x[0]]?'on':''} ${x[2]||''}" data-act="flag" data-k="${x[0]}" aria-pressed="${!!fl[x[0]]}">${x[1]}</button>`).join('')}</div>
@@ -1028,7 +1028,7 @@ function viewJournal(){
     return `<section class="card camp${open?' open':''}"><button type="button" class="camphead" data-act="openCamp" data-id="${esc(id)}" aria-expanded="${open}"><span class="muted">${open?'▾':'▸'}</span><span class="ctitle" data-camptitle="${esc(id)}">${esc(v.title||'未命名的团')}</span><span class="muted small">${esc([v.date,v.place].filter(Boolean).join(' · '))}</span><span class="sp"></span>${stPill(v.status==='已完结'?'已完成':v.status).replace('已完成','已完结')}<span class="pill">任务 ${act}/${qs.length}</span><span class="pill">情报 ${inCamp('intel',id).length}</span><span class="pill">团记录 ${inCamp('sessions',id).length}</span></button>
       ${open?`<div class="campbody"><div class="panes" role="tablist" style="border-top:0;padding-top:0">${JTABS.map(t=>`<button type="button" role="tab" aria-selected="${t[0]===tab}" data-act="jtab" data-p="${t[0]}">${t[1]}</button>`).join('')}</div>${tab==='info'?paneInfo(id,v):tab==='quests'?paneQuests(id):tab==='intel'?paneIntel(id):tab==='clues'?paneClues(id):paneNpcs(id)}</div>`:''}</section>`}).join('');
 }
-/* ---------- 人物卡导出：PDF 与表格 ---------- */
+/* ---------- 人物卡导出 PDF ---------- */
 const LIBS={};
 function loadScript(u){return LIBS[u]||(LIBS[u]=new Promise((ok,bad)=>{const t=document.createElement('script');t.src=u;t.onload=ok;t.onerror=()=>{delete LIBS[u];bad(new Error('load'))};document.head.appendChild(t)}))}
 async function saveFile(filename,blob){
@@ -1088,23 +1088,6 @@ async function exportPdf(v){
     }
     await saveFile(fileName(v)+'_人物卡.pdf',pdf.output('blob'));
   }finally{host.remove()}
-}
-async function exportXlsx(v){
-  await loadScript('https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js');
-  normInv(v);const X=window.XLSX,d=derived(v),c=v.chars||{},w=wealth(v),wb=X.utils.book_new();
-  const add=(name,aoa,widths)=>{const ws=X.utils.aoa_to_sheet(aoa);if(widths)ws['!cols']=widths.map(x=>({wch:x}));X.utils.book_append_sheet(wb,ws,name)};
-  add('基本信息',[['姓名',v.name||''],['玩家',v.player||''],['职业',v.occupation||''],['时代',v.era||'1920s'],['年龄',v.age??''],['性别',v.sex||''],['住地',v.home||''],['故乡',v.birthplace||''],[],
-    ['属性','数值','半值','五分之一'],...CHARS.map(([k,cn])=>[cn+' '+k,n(c[k]),Math.floor(n(c[k])/2),Math.floor(n(c[k])/5)]),['幸运',n(v.luck),Math.floor(n(v.luck)/2),Math.floor(n(v.luck)/5)],[],
-    ['生命 HP',n(v.hp),'上限',n(v.hpMax)],['理智 SAN',n(v.san),'上限',d.sanMax],['魔法 MP',n(v.mp),'上限',n(v.mpMax)],['移动',d.mov],['伤害加值',d.db==='0'?'无':d.db],['体格',d.build],['闪避',skVal(v,'dodge')],['护甲',v.armor??'',v.armorNote||''],
-    ['状态',FLAGS.filter(f=>(v.flags||{})[f[0]]).map(f=>f[1]).join('、')||'正常']],[16,22,10,10]);
-  add('技能',[['技能','专攻','初始','职业点','兴趣点','成长','成功率','困难','极难','本职','成长标记'],
-    ...SKILLS.map(s=>{const sv=v.skills[s[0]]||{},val=skVal(v,s[0]);return[s[1],sv.spec||'',skBase(v,s[0]),n(sv.o),n(sv.i),n(sv.g),val,Math.floor(val/2),Math.floor(val/5),sv.job?'★':'',sv.m?'√':'']}),
-    ...(v.custom||[]).filter(x=>x.name).map(x=>{const val=cuVal(x);return[x.name,'',n(x.base),n(x.o),n(x.i),n(x.g),val,Math.floor(val/2),Math.floor(val/5),x.job?'★':'',x.m?'√':'']})],[20,12,6,7,7,6,7,6,6,6,8]);
-  add('武器',[['武器','使用技能','成功率','伤害','基础射程','贯穿','每轮次数','装弹量','故障值','备注'],...(v.weapons||[]).map(x=>[x.name||'',x.skill||'',x.pct??'',x.dmg||'',x.range||'',x.imp||'',x.rof||'',x.ammo||'',x.mal||'',x.note||''])],[26,14,7,16,10,6,8,8,7,24]);
-  add('资产与物品',[['信用评级',w.cr],['生活水平',w.level],['现金',v.cash||w.cash],['其他资产（按信用评级）',w.assets],['消费水平',w.spend],[],['其他资产','价值','备注'],...(v.assetList||[]).map(x=>[x.name||'',x.val||'',x.note||'']),[],['随身物品','数量','价值','用途、备注'],...(v.gear||[]).map(x=>[x.name||'',x.qty??'',x.val||'',x.note||''])],[28,14,14,34]);
-  add('背景',[['项目','内容','关键连接'],...BG.map(([k,lab])=>[lab,(v.bg&&v.bg[k]&&v.bg[k].t)||'',(v.bg&&v.bg[k]&&v.bg[k].k)?'√':'']),['个人经历',v.story||'','']],[16,70,8]);
-  add('经历与神话',[['调查员经历'],['模组','人物变化'],...(v.history||[]).map(x=>[x.mod||'',x.chg||'']),[],['神话接触'],['遇到了','结果','备注'],...(v.mythosLog||[]).map(x=>[x.what||'',x.res||'',x.note||'']),[],['法术'],['法术','代价','作用'],...(v.spells||[]).map(x=>[x.name||'',x.cost||'',x.fx||'']),[],['调查员伙伴'],['姓名','玩家','关系'],...(v.pals||[]).map(x=>[x.name||'',x.player||'',x.note||''])],[22,30,40]);
-  await saveFile(fileName(v)+'_人物卡.xlsx',new Blob([X.write(wb,{type:'array',bookType:'xlsx'})]));
 }
 function runExport(t,fn){
   const v=cur();if(!v||t.dataset.busy)return;const lab=t.textContent;t.dataset.busy='1';t.textContent='生成中…';
@@ -1322,7 +1305,6 @@ document.addEventListener('click',e=>{
     case 'icat':state.ui.icat=t.dataset.c;render();break;
     case 'iplace':state.ui.iplace=t.dataset.c;render();break;
     case 'expPdf':runExport(t,exportPdf);break;
-    case 'expXlsx':runExport(t,exportXlsx);break;
     case 'bkMake':packSave().then(c=>{state.ui.bkCode=c;render()});break;
     case 'bkCopy':case 'bkCopyLink':{const txt=act==='bkCopy'?state.ui.bkCode:location.origin+location.pathname+'#s='+state.ui.bkCode;const lab=t.textContent,ok=()=>{t.textContent='已复制';setTimeout(()=>{if(t.isConnected)t.textContent=lab},1500)},bad=()=>{const x=$('#bkOut');if(x){x.value=txt;x.focus();x.select()}t.textContent='复制没成功，请手动全选复制上面的文字'};try{navigator.clipboard.writeText(txt).then(ok,bad)}catch(err){bad()}break}
     case 'bkCheck':state.ui.bkIn=($('#bkIn')||{}).value||state.ui.bkIn;bkCheck();break;
