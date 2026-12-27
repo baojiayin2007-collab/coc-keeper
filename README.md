@@ -15,4 +15,6 @@ short_description: 克苏鲁的呼唤第七版跑团工具：骰子、人物卡�
 
 3D 骰子使用 [@3d-dice/dice-box](https://github.com/3d-dice/dice-box)（MIT 许可，见 `dice-box/LICENSE.txt`）。
 
+没有安装华文中宋和等线的设备，会改用开源的思源宋体（Noto Serif SC）和思源黑体（Noto Sans SC），两者均为 SIL OFL 许可。
+
 本工具是爱好者作品，与 Chaosium Inc. 无关。规则摘要不能代替规则书。
