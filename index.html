@@ -339,6 +339,18 @@ body[data-tab="dice"] #tray .stampbox,body[data-tab="dice"] #tray #d3wrap{grid-c
 #dice3d{z-index:30}
 #toast{right:auto;max-width:min(520px,calc(100vw - 140px))}
 .shell{padding-bottom:90px}
+
+/* ---- 悬停反馈：可点的键一律黑底白字 ---- */
+nav.tabs a{padding:8px 8px 6px;margin-right:6px}
+@media (hover:hover){
+.btn:hover,.btn.pri:hover,.btn.danger:hover,.btn.ghost:hover,button.pill:hover,.panes button:hover,.wtabs button:hover,.seg button:hover,.step:hover,.qi:hover,.qg:hover,.wtile:hover,.gres button:hover,#acPop button:hover,.fchk:hover,nav.tabs a:hover,#floatBtn:hover,.camphead:hover,.rc:hover,.icard:hover{background:var(--ink)!important;color:var(--paper)!important;border-color:var(--ink)!important}
+.wtile:hover *,.gres button:hover *,#acPop button:hover *,.qi:hover *,.qg:hover *,.fchk:hover *,button.pill:hover *,.camphead:hover *,.rc:hover *,.icard:hover *{color:var(--paper)!important}
+.qi:hover .pill,.camphead:hover .pill,.rc:hover .pill,.icard:hover .pill,.icard:hover .idot{background:transparent!important;border-color:var(--paper)!important}
+.rc:hover .bar{background:var(--ink2)}
+.icard:hover .ifoot{border-top-color:var(--ink2)}
+.job:hover{color:var(--ink)}
+.floathead .btn:hover{background:var(--paper)!important;color:var(--ink)!important;border-color:var(--paper)!important}
+}
 </style>
 </head>
 <body data-tab="sheets">
