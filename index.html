@@ -735,7 +735,7 @@ function viewSheets(){
   const f=(k,lab,type,more)=>`<label class="field"><span class="label">${lab}</span><input type="${type||'text'}" ${b('investigators',id,k,(type==='number'?'data-num ':'')+(more||''))} value="${esc(v[k]??'')}"></label>`;
   const head=`<section class="roster" id="roster">${rosterHTML()}</section>${tools}
   <section class="card sheethead">
-    <header><h2>${esc(v.name||'未命名调查员')}</h2><span class="muted small" id="headOcc">${esc(v.occupation||'')}</span><span class="sp"></span><button class="btn sm" data-act="randChars">随机属性</button><button class="btn sm" data-act="exportInv">复制人物卡</button><button class="btn sm danger" data-act="delInv">删除</button></header>
+    <header><h2>${esc(v.name||'未命名调查员')}</h2><span class="muted small" id="headOcc">${esc(v.occupation||'')}</span><span class="sp"></span><button class="btn sm" data-act="randChars">随机属性</button><button class="btn sm" data-act="expPdf">导出 PDF</button><button class="btn sm" data-act="expXlsx">导出表格</button><button class="btn sm" data-act="exportInv">复制人物卡</button><button class="btn sm danger" data-act="delInv">删除</button></header>
     ${state.ui.exp?`<div><label class="label" for="expText">复制没成功，请手动全选复制下面的内容</label><textarea id="expText" rows="3" readonly>${esc(state.ui.exp)}</textarea></div>`:''}
     <div class="vitals" id="vitals">${vitalsHTML(id,v)}</div>
     <div class="row small"><span id="sanDay">${sanDayHTML(v)}</span><button type="button" class="btn sm" data-act="newDay">新的一天</button><span class="sp grow"></span>${FLAGS.map(x=>`<button type="button" class="pill ${fl[x[0]]?'on':''} ${x[2]||''}" data-act="flag" data-k="${x[0]}" aria-pressed="${!!fl[x[0]]}">${x[1]}</button>`).join('')}</div>
@@ -1028,6 +1028,89 @@ function viewJournal(){
     return `<section class="card camp${open?' open':''}"><button type="button" class="camphead" data-act="openCamp" data-id="${esc(id)}" aria-expanded="${open}"><span class="muted">${open?'▾':'▸'}</span><span class="ctitle" data-camptitle="${esc(id)}">${esc(v.title||'未命名的团')}</span><span class="muted small">${esc([v.date,v.place].filter(Boolean).join(' · '))}</span><span class="sp"></span>${stPill(v.status==='已完结'?'已完成':v.status).replace('已完成','已完结')}<span class="pill">任务 ${act}/${qs.length}</span><span class="pill">情报 ${inCamp('intel',id).length}</span><span class="pill">团记录 ${inCamp('sessions',id).length}</span></button>
       ${open?`<div class="campbody"><div class="panes" role="tablist" style="border-top:0;padding-top:0">${JTABS.map(t=>`<button type="button" role="tab" aria-selected="${t[0]===tab}" data-act="jtab" data-p="${t[0]}">${t[1]}</button>`).join('')}</div>${tab==='info'?paneInfo(id,v):tab==='quests'?paneQuests(id):tab==='intel'?paneIntel(id):tab==='clues'?paneClues(id):paneNpcs(id)}</div>`:''}</section>`}).join('');
 }
+/* ---------- 人物卡导出：PDF 与表格 ---------- */
+const LIBS={};
+function loadScript(u){return LIBS[u]||(LIBS[u]=new Promise((ok,bad)=>{const t=document.createElement('script');t.src=u;t.onload=ok;t.onerror=()=>{delete LIBS[u];bad(new Error('load'))};document.head.appendChild(t)}))}
+async function saveFile(filename,blob){
+  if(window.claude&&typeof window.claude.use==='function'){const dl=await window.claude.use('downloads');if(!dl)throw {code:'unavailable'};await dl.save({filename,data:blob});return}
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=filename;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),8000);
+}
+const fileName=v=>(String(v.name||'调查员').replace(/[\\/:*?"<>|\s]+/g,'_').slice(0,40)||'调查员');
+function sheetSections(v){
+  normInv(v);const e=esc,d=derived(v),c=v.chars||{},w=wealth(v);
+  const kv=(a,b)=>`<div class="pkv"><span>${a}</span><b>${e(b??'')||'—'}</b></div>`;
+  const sk=SKILLS.map(s=>{const sv=v.skills[s[0]]||{},val=skVal(v,s[0]),inv=n(sv.o)+n(sv.i)+n(sv.g)>0;return{n:s[1]+(sv.spec?'：'+sv.spec:''),val,inv,job:sv.job,m:sv.m}})
+    .concat((v.custom||[]).filter(x=>x.name).map(x=>({n:x.name,val:cuVal(x),inv:true,job:x.job,m:x.m})));
+  const skRow=x=>`<tr class="${x.inv?'inv':''}"><td>${x.job?'★':''}</td><td>${e(x.n)}</td><td>${x.val}</td><td>${Math.floor(x.val/2)}</td><td>${Math.floor(x.val/5)}</td><td>${x.m?'☑':'☐'}</td></tr>`;
+  const cols=3,per=Math.ceil(sk.length/cols),skCols=[];for(let i=0;i<cols;i++)skCols.push(`<table class="psk"><thead><tr><th></th><th>技能</th><th>成功率</th><th>困难</th><th>极难</th><th>成长</th></tr></thead><tbody>${sk.slice(i*per,(i+1)*per).map(skRow).join('')}</tbody></table>`);
+  const rows=(arr,heads,keys)=>arr&&arr.some(r=>keys.some(k=>r[k]))?`<table class="pt"><thead><tr>${heads.map(h=>`<th>${h}</th>`).join('')}</tr></thead><tbody>${arr.filter(r=>keys.some(k=>r[k])).map(r=>`<tr>${keys.map(k=>`<td>${e(r[k]??'')}</td>`).join('')}</tr>`).join('')}</tbody></table>`:'<p class="pm">（无）</p>';
+  const S=[];
+  S.push(`<div class="phead"><div><h1>${e(v.name||'未命名调查员')}</h1><p>${e([v.occupation,v.era||'1920s'].filter(Boolean).join(' · '))}</p></div><div class="pgrid4">${kv('玩家',v.player)}${kv('年龄',v.age)}${kv('性别',v.sex)}${kv('住地',v.home)}${kv('故乡',v.birthplace)}${kv('信用评级',w.cr)}${kv('生活水平',w.level)}${kv('现金',v.cash||w.cash)}</div></div>
+    <h2>属性</h2><div class="pattr">${CHARS.map(([k,cn])=>`<div><span>${cn} ${k}</span><b>${n(c[k])}</b><i>${hf(n(c[k]))}</i></div>`).join('')}<div><span>幸运</span><b>${n(v.luck)}</b><i>${hf(n(v.luck))}</i></div></div>
+    <div class="pgrid4">${kv('生命 HP',n(v.hp)+' / '+n(v.hpMax))}${kv('理智 SAN',n(v.san)+' / '+d.sanMax)}${kv('魔法 MP',n(v.mp)+' / '+n(v.mpMax))}${kv('移动 MOV',d.mov)}${kv('伤害加值',d.db==='0'?'无':d.db)}${kv('体格',d.build)}${kv('闪避',skVal(v,'dodge'))}${kv('护甲',[v.armor,v.armorNote].filter(x=>x!==undefined&&x!=='').join(' ')||'无')}</div>
+    ${Object.keys(v.flags||{}).length?`<p class="pm">当前状态：${FLAGS.filter(f=>v.flags[f[0]]).map(f=>f[1]).join('、')}</p>`:''}`);
+  S.push(`<h2>技能</h2><p class="pm">加粗为加过点的技能，★ 为本职技能。</p><div class="pskwrap">${skCols.join('')}</div>`);
+  S.push(`<h2>武器</h2>${rows(v.weapons,['武器','技能','成功率','伤害','射程','贯穿','每轮','装弹','故障','备注'],['name','skill','pct','dmg','range','imp','rof','ammo','mal','note'])}`);
+  S.push(`<h2>资产与随身物品</h2><p class="pm">生活水平 ${e(w.level)}，现金 ${e(v.cash||w.cash)}，其他资产 ${e(w.assets)}，消费水平 ${e(w.spend)}</p>${rows(v.assetList,['资产','价值','备注'],['name','val','note'])}${rows(v.gear,['数量','物品','价值','用途、备注'],['qty','name','val','note'])}`);
+  const bg=BG.filter(([k])=>v.bg&&v.bg[k]&&v.bg[k].t).map(([k,lab])=>`<div class="pbg"><span>${lab}${v.bg[k].k?'（关键连接）':''}</span><p>${e(v.bg[k].t)}</p></div>`).join('');
+  if(bg||v.story)S.push(`<h2>背景</h2>${bg}${v.story?`<div class="pbg"><span>个人经历</span><p>${e(v.story)}</p></div>`:''}`);
+  const has=(a,ks)=>a&&a.some(r=>ks.some(k=>r[k]));
+  let ext='';
+  if(has(v.history,['mod','chg']))ext+=`<h2>调查员经历</h2>${rows(v.history,['模组','人物变化'],['mod','chg'])}`;
+  if(has(v.mythosLog,['what','res','note']))ext+=`<h2>神话接触</h2>${rows(v.mythosLog,['遇到了','结果','备注'],['what','res','note'])}`;
+  if(has(v.spells,['name','cost','fx']))ext+=`<h2>法术</h2>${rows(v.spells,['法术','代价','作用'],['name','cost','fx'])}`;
+  if(has(v.pals,['name','player','note']))ext+=`<h2>调查员伙伴</h2>${rows(v.pals,['姓名','玩家','关系'],['name','player','note'])}`;
+  if(ext)S.push(ext);
+  return S;
+}
+const PRCSS=`.pr{width:794px;box-sizing:border-box;padding:28px 34px;background:#fff;color:#0B0D10;font:13px/1.5 "STZhongsong","华文中宋","Noto Serif SC","Songti SC","SimSun",serif}
+.pr *{box-sizing:border-box;margin:0}.pr h1{font-size:30px;line-height:1.1}.pr h2{font-size:16px;border-top:3px solid #0B0D10;padding-top:6px;margin:0 0 8px}
+.pr .phead{display:grid;grid-template-columns:1fr 1.25fr;gap:16px;align-items:end;margin-bottom:14px}.pr .phead p{color:#3F474F;margin-top:4px}
+.pr .pgrid4{display:grid;grid-template-columns:repeat(4,1fr);gap:4px 12px;margin-bottom:8px}.pr .pkv{display:flex;justify-content:space-between;gap:6px;border-bottom:1px solid #857B6A;padding:2px 0}.pr .pkv span{color:#59616A;font-size:11.5px}
+.pr .pattr{display:grid;grid-template-columns:repeat(9,1fr);gap:6px;margin-bottom:10px}.pr .pattr div{border:1px solid #0B0D10;padding:4px 2px;text-align:center}.pr .pattr span{display:block;font-size:10.5px;color:#3F474F}.pr .pattr b{display:block;font-size:22px;line-height:1.15}.pr .pattr i{font-style:normal;font-size:10.5px;color:#59616A}
+.pr .pskwrap{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;align-items:start}.pr table{border-collapse:collapse;width:100%}.pr th{font-size:10.5px;color:#59616A;font-weight:400;text-align:left;border-bottom:2px solid #0B0D10;padding:2px 3px}.pr td{border-bottom:1px solid #D9D0BF;padding:2px 3px;font-size:12px;vertical-align:top}
+.pr .psk th{white-space:nowrap;font-size:10px;padding:2px 1px}.pr .psk th:nth-child(n+3){text-align:right}.pr .psk td:nth-child(n+3){text-align:right;width:30px}.pr .psk td:first-child{width:14px;color:#76560F}.pr .psk tr.inv td{font-weight:700}.pr .pt{margin-bottom:8px}
+.pr .pm{color:#59616A;font-size:11.5px;margin-bottom:6px}.pr .pbg{margin-bottom:6px}.pr .pbg span{font-size:11px;color:#59616A}.pr .pbg p{white-space:pre-wrap}`;
+async function exportPdf(v){
+  await loadScript('https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js');
+  await loadScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js');
+  const host=document.createElement('div');host.style.cssText='position:absolute;left:-10000px;top:0;width:794px';
+  host.innerHTML='<style>'+PRCSS+'</style>'+sheetSections(v).map(h=>`<div class="pr" style="padding-top:14px;padding-bottom:6px">${h}</div>`).join('');
+  document.body.appendChild(host);
+  try{
+    if(document.fonts&&document.fonts.ready)await document.fonts.ready;
+    const pdf=new window.jspdf.jsPDF({unit:'pt',format:'a4'}),PW=pdf.internal.pageSize.getWidth(),PH=pdf.internal.pageSize.getHeight(),M=18;let y=M,first=true;
+    for(const el of host.querySelectorAll('.pr')){
+      const cv=await window.html2canvas(el,{scale:2,backgroundColor:'#ffffff',logging:false});
+      let w=PW,h=cv.height*PW/cv.width;if(h>PH-2*M){const k=(PH-2*M)/h;w*=k;h*=k}
+      if(y+h>PH-M&&!first){pdf.addPage();y=M}
+      pdf.addImage(cv.toDataURL('image/jpeg',0.92),'JPEG',(PW-w)/2,y,w,h);y+=h;first=false;
+    }
+    await saveFile(fileName(v)+'_人物卡.pdf',pdf.output('blob'));
+  }finally{host.remove()}
+}
+async function exportXlsx(v){
+  await loadScript('https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js');
+  normInv(v);const X=window.XLSX,d=derived(v),c=v.chars||{},w=wealth(v),wb=X.utils.book_new();
+  const add=(name,aoa,widths)=>{const ws=X.utils.aoa_to_sheet(aoa);if(widths)ws['!cols']=widths.map(x=>({wch:x}));X.utils.book_append_sheet(wb,ws,name)};
+  add('基本信息',[['姓名',v.name||''],['玩家',v.player||''],['职业',v.occupation||''],['时代',v.era||'1920s'],['年龄',v.age??''],['性别',v.sex||''],['住地',v.home||''],['故乡',v.birthplace||''],[],
+    ['属性','数值','半值','五分之一'],...CHARS.map(([k,cn])=>[cn+' '+k,n(c[k]),Math.floor(n(c[k])/2),Math.floor(n(c[k])/5)]),['幸运',n(v.luck),Math.floor(n(v.luck)/2),Math.floor(n(v.luck)/5)],[],
+    ['生命 HP',n(v.hp),'上限',n(v.hpMax)],['理智 SAN',n(v.san),'上限',d.sanMax],['魔法 MP',n(v.mp),'上限',n(v.mpMax)],['移动',d.mov],['伤害加值',d.db==='0'?'无':d.db],['体格',d.build],['闪避',skVal(v,'dodge')],['护甲',v.armor??'',v.armorNote||''],
+    ['状态',FLAGS.filter(f=>(v.flags||{})[f[0]]).map(f=>f[1]).join('、')||'正常']],[16,22,10,10]);
+  add('技能',[['技能','专攻','初始','职业点','兴趣点','成长','成功率','困难','极难','本职','成长标记'],
+    ...SKILLS.map(s=>{const sv=v.skills[s[0]]||{},val=skVal(v,s[0]);return[s[1],sv.spec||'',skBase(v,s[0]),n(sv.o),n(sv.i),n(sv.g),val,Math.floor(val/2),Math.floor(val/5),sv.job?'★':'',sv.m?'√':'']}),
+    ...(v.custom||[]).filter(x=>x.name).map(x=>{const val=cuVal(x);return[x.name,'',n(x.base),n(x.o),n(x.i),n(x.g),val,Math.floor(val/2),Math.floor(val/5),x.job?'★':'',x.m?'√':'']})],[20,12,6,7,7,6,7,6,6,6,8]);
+  add('武器',[['武器','使用技能','成功率','伤害','基础射程','贯穿','每轮次数','装弹量','故障值','备注'],...(v.weapons||[]).map(x=>[x.name||'',x.skill||'',x.pct??'',x.dmg||'',x.range||'',x.imp||'',x.rof||'',x.ammo||'',x.mal||'',x.note||''])],[26,14,7,16,10,6,8,8,7,24]);
+  add('资产与物品',[['信用评级',w.cr],['生活水平',w.level],['现金',v.cash||w.cash],['其他资产（按信用评级）',w.assets],['消费水平',w.spend],[],['其他资产','价值','备注'],...(v.assetList||[]).map(x=>[x.name||'',x.val||'',x.note||'']),[],['随身物品','数量','价值','用途、备注'],...(v.gear||[]).map(x=>[x.name||'',x.qty??'',x.val||'',x.note||''])],[28,14,14,34]);
+  add('背景',[['项目','内容','关键连接'],...BG.map(([k,lab])=>[lab,(v.bg&&v.bg[k]&&v.bg[k].t)||'',(v.bg&&v.bg[k]&&v.bg[k].k)?'√':'']),['个人经历',v.story||'','']],[16,70,8]);
+  add('经历与神话',[['调查员经历'],['模组','人物变化'],...(v.history||[]).map(x=>[x.mod||'',x.chg||'']),[],['神话接触'],['遇到了','结果','备注'],...(v.mythosLog||[]).map(x=>[x.what||'',x.res||'',x.note||'']),[],['法术'],['法术','代价','作用'],...(v.spells||[]).map(x=>[x.name||'',x.cost||'',x.fx||'']),[],['调查员伙伴'],['姓名','玩家','关系'],...(v.pals||[]).map(x=>[x.name||'',x.player||'',x.note||''])],[22,30,40]);
+  await saveFile(fileName(v)+'_人物卡.xlsx',new Blob([X.write(wb,{type:'array',bookType:'xlsx'})]));
+}
+function runExport(t,fn){
+  const v=cur();if(!v||t.dataset.busy)return;const lab=t.textContent;t.dataset.busy='1';t.textContent='生成中…';
+  const done=msg=>{t.textContent=msg;setTimeout(()=>{if(t.isConnected){t.textContent=lab;delete t.dataset.busy}},2500)};
+  fn(v).then(()=>done('已交给浏览器保存'),e=>{const c=e&&e.code;done(c==='declined'?'已取消':c==='unavailable'||c==='not_granted'||c==='host_unavailable'?'这里不能保存文件':e&&e.message==='load'?'导出组件没加载成功，检查网络后再试':'导出失败，再试一次')});
+}
 /* ---------- 存档导出与导入 ---------- */
 const b64u=bytes=>{let t='';for(let i=0;i<bytes.length;i+=0x8000)t+=String.fromCharCode.apply(null,bytes.subarray(i,i+0x8000));return btoa(t).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')};
 const unb64u=t=>{t=t.replace(/-/g,'+').replace(/_/g,'/');const bin=atob(t),a=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)a[i]=bin.charCodeAt(i);return a};
@@ -1238,6 +1321,8 @@ document.addEventListener('click',e=>{
     case 'editIntel':state.ui.iedit=t.dataset.id;render();{const f=$('#main .iedit textarea');if(f&&t.dataset.id)f.focus()}break;
     case 'icat':state.ui.icat=t.dataset.c;render();break;
     case 'iplace':state.ui.iplace=t.dataset.c;render();break;
+    case 'expPdf':runExport(t,exportPdf);break;
+    case 'expXlsx':runExport(t,exportXlsx);break;
     case 'bkMake':packSave().then(c=>{state.ui.bkCode=c;render()});break;
     case 'bkCopy':case 'bkCopyLink':{const txt=act==='bkCopy'?state.ui.bkCode:location.origin+location.pathname+'#s='+state.ui.bkCode;const lab=t.textContent,ok=()=>{t.textContent='已复制';setTimeout(()=>{if(t.isConnected)t.textContent=lab},1500)},bad=()=>{const x=$('#bkOut');if(x){x.value=txt;x.focus();x.select()}t.textContent='复制没成功，请手动全选复制上面的文字'};try{navigator.clipboard.writeText(txt).then(ok,bad)}catch(err){bad()}break}
     case 'bkCheck':state.ui.bkIn=($('#bkIn')||{}).value||state.ui.bkIn;bkCheck();break;
