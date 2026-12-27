@@ -375,6 +375,9 @@ nav.tabs a{padding:8px 8px 6px;margin-right:6px}
 .sk.skh>span{text-align:center;white-space:nowrap}
 .sk.skh>span:nth-child(3){text-align:left}
 .sk.skh .tot{text-align:right;font-size:11px;color:var(--ink2)}
+
+/* ---- 名片上的姓名不换行，太长时由脚本缩小字号 ---- */
+.rc .nm{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;overflow-wrap:normal}
 </style>
 </head>
 <body data-tab="sheets">
@@ -707,7 +710,7 @@ function render(){
   if(view==='wiki')renderWiki();
   if(view==='backup'&&state.ui.bkAuto){state.ui.bkAuto=false;bkCheck()}
   if(view==='journal')filterIntel();
-  if(view==='sheets')filterSkills();
+  if(view==='sheets'){filterSkills();fitNames()}
   acHide();
   renderTrayWho();
 }
@@ -718,6 +721,7 @@ function renderTrayWho(){
   renderFate();
   sel.innerHTML=list.length?list.map(o=>`<option value="${esc(o.id)}"${o.id===state.sel?' selected':''}>${esc(o.v.name||'未命名')}（SAN ${n(o.v.san)}）</option>`).join(''):'<option value="">还没有调查员</option>';
 }
+function fitNames(){$$('#roster .rc .nm').forEach(el=>{let fs=18;el.style.fontSize=fs+'px';while(fs>9&&el.scrollWidth>el.clientWidth+0.5){fs-=0.5;el.style.fontSize=fs+'px'}})}
 function rosterHTML(){
   return invList().map(({id,v})=>{const d=derived(v),fl=v.flags||{};
     return `<button type="button" class="rc" data-act="sel" data-id="${esc(id)}" aria-pressed="${id===state.sel}">
@@ -869,7 +873,7 @@ function filterSkills(){
 function afterInvEdit(el){
   const v=cur();if(!v)return;
   const set=(sel,html)=>{const x=$(sel);if(x)x.innerHTML=html};
-  set('#roster',rosterHTML());set('#derived',derivedHTML(v));set('#sanDay',sanDayHTML(v));set('#budget',budgetHTML(v));set('#assets',assetsHTML(v));
+  set('#roster',rosterHTML());fitNames();set('#derived',derivedHTML(v));set('#sanDay',sanDayHTML(v));set('#budget',budgetHTML(v));set('#assets',assetsHTML(v));
   const fld=el&&el.dataset.f||'';
   if(!el||fld==='occupation'||fld.startsWith('chars.')){set('#occInfo',occHTML(v))}
   if(fld==='occupation'){const h=$('#headOcc');if(h)h.textContent=el.value}
@@ -1399,7 +1403,7 @@ $('#logClear').addEventListener('click',()=>{state.log=[];try{localStorage.remov
 $('#toast').addEventListener('click',()=>{$('#toast').hidden=true;setFloat(true)});
 $('#floatBtn').addEventListener('click',()=>setFloat(true));
 $('#floatHide').addEventListener('click',()=>setFloat(false));
-addEventListener('resize',applyFloat);
+addEventListener('resize',applyFloat);addEventListener('resize',fitNames);if(document.fonts&&document.fonts.ready)document.fonts.ready.then(fitNames);
 (()=>{const h=$('#floatHead'),t=$('#tray');let d=null;
   h.addEventListener('pointerdown',e=>{if(e.target.closest('button'))return;const r=t.getBoundingClientRect();d={dx:e.clientX-r.left,dy:e.clientY-r.top};h.setPointerCapture(e.pointerId)});
   h.addEventListener('pointermove',e=>{if(!d)return;FL.pos={x:e.clientX-d.dx,y:e.clientY-d.dy};applyFloat()});
