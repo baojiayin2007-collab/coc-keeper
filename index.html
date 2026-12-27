@@ -1,0 +1,1265 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CoC 跑团助手</title>
+<meta name="claude:search" content="克苏鲁的呼唤（Call of Cthulhu）第七版跑团工具。可以掷骰并自动判定成功等级，做理智检定，一次掷五组属性的天命骰，查技能和常用规则，在百科里查技能注释、属性注释和疯狂发作症状，管理调查员人物卡与属性，按团分组记录进度，每个团有任务日志、情报手记、线索清单和 NPC，并附正版资料入口。外观是瑞士国际主义风格：米色底、深蓝强调、方角和粗细分明的线。骰子带 3D 滚动效果。也可称为 COC 骰子、TRPG 人物卡、守秘人助手。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Courier+Prime:wght@400;700&display=swap" rel="stylesheet">
+<style>
+/* 布局思路：左侧是档案（标签页），右侧是始终在手边的骰盘；窄屏时骰盘变成第一个标签页。唯一的重点是骰盘上的结果块。 */
+/* 瑞士国际主义风格：方角、平面、粗细分明的线，深蓝为唯一强调色，金色只做高亮。结构不变，单一浅色主题。 */
+:root{
+  --paper:#F3EBDD; --card:#FBF7EF; --sunk:#E6DCCA; --ink:#0B0D10; --ink2:#3F474F; --muted:#59616A; --line:#857B6A;
+  --accent:#1E3A5C; --on-accent:#F3EBDD; --link:#2F5B8A; --gold:#C9A24B; --gold-text:#76560F;
+  --good:#2E6B4E; --warn:#76560F; --bad:#9A2B1E;
+  --f-body:"STZhongsong","华文中宋","Songti SC","STSong","SimSun",serif;
+  --f-display:var(--f-body);
+  --f-small:"DengXian","等线","Microsoft YaHei","PingFang SC",sans-serif;
+  --f-num:"Courier Prime","Courier New",ui-monospace,monospace;
+  color-scheme:light;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--paper);color:var(--ink);font:15px/1.6 var(--f-body);-webkit-text-size-adjust:100%}
+h1,h2,h3{font-family:var(--f-display);font-weight:700;margin:0;text-wrap:balance;letter-spacing:.02em}
+h2{font-size:24px} h3{font-size:19px}
+nav.tabs a,.st-tag,.rc .nm,.panes button,.ctitle,.qlh,.qi .qt,.qd .qtitle,.ititle,.ititle-in,.idot,.wtabs button,.wtile b,.lv dt,.wk header b,table.wt td b{font-weight:700}
+.small,.label,.pill,small,th,.fchk,.hf,.tot,.rc .oc,.st-title,.top .sub,#status,.flab small,.btn.sm,.ld,.ibody,.rd{font-family:var(--f-small)}
+::placeholder{font-family:var(--f-small)}
+.small b,.label b{font-family:var(--f-body)}
+p{margin:0}
+a{color:var(--accent)}
+button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+input,select,textarea{background:var(--paper);border:1px solid var(--line);border-radius:4px;padding:5px 8px;min-width:0;width:100%}
+textarea{resize:vertical;min-height:72px;line-height:1.55}
+input[type=number]{font-family:var(--f-num);font-variant-numeric:tabular-nums;-moz-appearance:textfield}
+input[type=number]::-webkit-outer-spin-button,input[type=number]::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+input[type=checkbox]{width:16px;height:16px;padding:0;accent-color:var(--accent);flex:none}
+::placeholder{color:var(--muted);opacity:.75}
+.btn{background:var(--card);border:1px solid var(--line);border-radius:4px;padding:5px 12px;cursor:pointer;white-space:nowrap}
+.btn:hover{border-color:var(--ink)}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.btn.sm{padding:2px 8px;font-size:13px}
+.btn.ghost{background:transparent}
+.btn.danger{color:var(--bad)}
+.num{font-family:var(--f-num);font-variant-numeric:tabular-nums}
+.muted{color:var(--muted)} .small{font-size:13px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.grow{flex:1 1 0;min-width:0}
+[hidden]{display:none!important}
+
+/* 框架 */
+.top{display:flex;gap:16px;align-items:baseline;flex-wrap:wrap;padding:14px 20px 0;max-width:1480px;margin:0 auto}
+.top h1{font-size:30px}
+.top .sub{color:var(--muted);font-size:13px}
+#status{margin-left:auto;font-size:12px;color:var(--muted);border:1px solid var(--line);border-radius:99px;padding:1px 10px}
+#status.warn{color:var(--warn);border-color:var(--warn)}
+nav.tabs{display:flex;gap:2px;padding:10px 20px 0;max-width:1480px;margin:0 auto;border-bottom:1px solid var(--line);overflow-x:auto}
+nav.tabs a{padding:7px 14px;text-decoration:none;color:var(--muted);border:1px solid transparent;border-bottom:none;border-radius:5px 5px 0 0;white-space:nowrap;font-family:var(--f-display);font-size:17px;margin-bottom:-1px}
+nav.tabs a[aria-current="page"]{color:var(--ink);background:var(--card);border-color:var(--line)}
+.shell{display:grid;grid-template-columns:minmax(0,1fr);gap:20px;padding:16px 20px 60px;max-width:1480px;margin:0 auto}
+#main{min-width:0;display:flex;flex-direction:column;gap:16px}
+#tray{min-width:0;display:flex;flex-direction:column;gap:12px}
+body:not([data-tab="dice"]) #tray{display:none}
+body[data-tab="dice"] #main{display:none}
+
+.card{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:14px 16px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.card>header{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+.card>header .sp{flex:1}
+.label{font-size:12px;color:var(--muted);letter-spacing:.06em}
+.field{display:flex;flex-direction:column;gap:2px;min-width:0}
+.fields{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px 10px}
+
+/* 骰盘 */
+.stampbox{background:var(--sunk);border:1px solid var(--line);border-radius:6px;padding:14px;min-height:150px;display:grid;grid-template-columns:auto 1fr;gap:4px 14px;align-items:center}
+.st-big{font:700 64px/1 var(--f-num);font-variant-numeric:tabular-nums;grid-row:1/3}
+.st-tag{justify-self:start;font-family:var(--f-display);font-size:24px;line-height:1.1;padding:4px 10px;border:3px double currentColor;border-radius:3px;transform:rotate(-4deg);color:var(--muted)}
+.st-tag.good{color:var(--good)} .st-tag.bad{color:var(--bad)} .st-tag.crit{color:var(--accent)}
+.st-title{font-size:13px;color:var(--muted);align-self:start}
+.st-sub{grid-column:1/-1;font-size:12.5px;color:var(--muted);font-family:var(--f-num);overflow-wrap:anywhere}
+@media (prefers-reduced-motion:no-preference){
+  .stampbox.hit .st-tag{animation:stamp .22s cubic-bezier(.2,1.4,.4,1)}
+  @keyframes stamp{from{transform:rotate(-4deg) scale(1.9);opacity:0}to{transform:rotate(-4deg) scale(1);opacity:1}}
+}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:4px;overflow:hidden}
+.seg button{border:0;background:var(--paper);padding:4px 9px;cursor:pointer;font-family:var(--f-num);border-left:1px solid var(--line)}
+.seg button:first-child{border-left:0}
+.seg button[aria-pressed="true"]{background:var(--ink);color:var(--paper)}
+.dice{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.dice .btn{font-family:var(--f-num);font-weight:700;padding:7px 0;text-align:center}
+#log{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+#log li{display:grid;grid-template-columns:1fr auto;gap:0 8px;padding:6px 0;border-top:1px solid var(--sunk);font-size:13px}
+#log li:first-child{border-top:0}
+#log .lr{font-family:var(--f-num);font-weight:700;text-align:right}
+#log .good{color:var(--good)} #log .bad{color:var(--bad)} #log .crit{color:var(--accent)}
+#log .ld{grid-column:1/-1;color:var(--muted);font-size:12px;overflow-wrap:anywhere}
+#toast{position:fixed;left:16px;right:16px;bottom:16px;background:var(--ink);color:var(--paper);border-radius:6px;padding:10px 14px;display:flex;gap:12px;align-items:center;z-index:9;box-shadow:0 6px 20px rgba(0,0,0,.3);cursor:pointer}
+#toast b{font:700 26px/1 var(--f-num)}
+
+
+/* 调查员 */
+.roster{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px}
+.rc{text-align:left;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:9px 11px;cursor:pointer;display:flex;flex-direction:column;gap:4px;min-width:0}
+.rc[aria-pressed="true"]{border-color:var(--accent);box-shadow:inset 3px 0 0 var(--accent)}
+.rc .nm{font-family:var(--f-display);font-size:18px;line-height:1.2;overflow-wrap:anywhere}
+.rc .oc{font-size:12px;color:var(--muted)}
+.mini{display:grid;grid-template-columns:auto 1fr auto;gap:2px 6px;align-items:center;font-size:11.5px;font-family:var(--f-num)}
+.bar{height:5px;background:var(--sunk);border-radius:3px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--muted)}
+.bar.hp i{background:var(--bad)} .bar.san i{background:var(--accent)} .bar.mp i{background:var(--good)} .bar.luck i{background:var(--warn)}
+.pill{display:inline-block;font-size:11.5px;border:1px solid var(--line);border-radius:99px;padding:0 8px;color:var(--muted);background:transparent;cursor:pointer;line-height:1.7}
+.pill.on{border-color:var(--bad);color:var(--bad);font-weight:600}
+.pill.on.warn{border-color:var(--warn);color:var(--warn)}
+span.pill{cursor:default}
+.vitals{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.vital{display:flex;flex-direction:column;gap:5px;border:1px solid var(--line);border-radius:5px;padding:8px 10px;background:var(--paper)}
+.vital .vrow{display:flex;align-items:center;gap:4px}
+.vital input{width:52px;text-align:center;font-size:20px;font-weight:700;padding:2px;background:var(--card)}
+.vital input.vmax{font-size:14px;font-weight:400;width:44px}
+.vital .step{width:28px;height:28px;border-radius:50%;border:1px solid var(--line);background:var(--card);cursor:pointer;font-size:16px;line-height:1;flex:none}
+.chars{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:8px}
+.ch{border:1px solid var(--line);border-radius:5px;padding:6px 8px;background:var(--paper);display:grid;grid-template-columns:1fr auto;gap:2px 6px;align-items:center}
+.ch .cl{font-size:13px} .ch .cl small{color:var(--muted);font-family:var(--f-num)}
+.ch input{grid-column:1;font-size:19px;font-weight:700;padding:1px 6px;background:var(--card)}
+.ch .hf{font-size:11.5px;color:var(--muted);font-family:var(--f-num)}
+.derived{display:flex;gap:6px 18px;flex-wrap:wrap;font-size:13.5px}
+.derived b{font-family:var(--f-num);font-size:16px}
+.skills{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,430px),1fr));gap:0 22px;overflow-x:auto}
+.sk{display:grid;grid-template-columns:16px 18px minmax(90px,1fr) 40px 40px 40px 74px auto;gap:6px;align-items:center;padding:3px 0;border-bottom:1px solid var(--sunk)}
+.sk .skn{display:flex;gap:4px;align-items:center;min-width:0;font-size:14px}
+.sk .skt{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sk .spec{flex:1 1 44px;min-width:44px;font-size:13px}.sk .cname{flex:1 1 60px}.sk .cbase{width:40px;flex:none;text-align:center;padding:1px 4px}
+.sk .tot{font-family:var(--f-num);font-size:11.5px;color:var(--muted);text-align:right;white-space:nowrap}.sk .tot b{font-size:15px;color:var(--ink)}
+.job{border:0;background:none;color:var(--line);cursor:pointer;padding:0;font-size:15px;line-height:1}.job.on{color:var(--accent)}
+.sk .skn small{color:var(--muted);font-family:var(--f-num)}
+.sk input[type=number]{padding:1px 4px;text-align:center}
+.sk input[type=text]{padding:1px 6px}
+.sk .hf{font-size:11.5px;color:var(--muted);font-family:var(--f-num);text-align:right}
+.sk.has .skn{font-weight:600}
+.wtable{display:flex;flex-direction:column;gap:6px}
+.wrow{display:grid;grid-template-columns:minmax(0,1.3fr) 56px minmax(0,1fr) minmax(0,1.2fr) auto;gap:6px;align-items:center}
+@media (max-width:560px){.wrow{grid-template-columns:1fr 56px 1fr;}.wrow .wn{grid-column:1/-1}}
+
+/* 速查 */
+.ref-skills{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:0 22px}
+.rs{padding:6px 0;border-bottom:1px solid var(--sunk);display:grid;grid-template-columns:1fr auto;gap:0 8px}
+.rs .rn{font-weight:600} .rs .rn small{font-weight:400;color:var(--muted)}
+.rs .rb{font-family:var(--f-num);font-weight:700}
+.rs .rd{grid-column:1/-1;font-size:13px;color:var(--muted)}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.rules{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px}
+.rules ul{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:4px;font-size:14px}
+table{border-collapse:collapse;width:100%;font-size:13.5px}
+th,td{text-align:left;padding:4px 8px;border-bottom:1px solid var(--line)}
+th{font-weight:400;color:var(--muted);font-size:12px}
+td.num,th.num{text-align:right}
+.scroll{overflow-x:auto}
+.lv{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:14px;align-items:baseline}
+.lv dt{font-family:var(--f-display);font-size:16px} .lv dd{margin:0}
+
+/* 进度 */
+.entry{border-top:1px solid var(--line);padding-top:10px;display:flex;flex-direction:column;gap:6px}
+.entry:first-of-type{border-top:0;padding-top:0}
+.clue{display:grid;grid-template-columns:16px minmax(0,1fr) auto;gap:8px;align-items:center}
+.clue.done input[type=text]{text-decoration:line-through;color:var(--muted)}
+.npc{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 92px auto;gap:6px;align-items:center}
+.npc .nn{grid-column:1/-1}
+.links{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:12px}
+.links a{font-weight:600}
+table.fate th,table.fate td{padding:3px 4px}
+table.fate td.num{font-family:var(--f-num);font-variant-numeric:tabular-nums}
+table.fate .top1{font-weight:700}
+table.fate .best{color:var(--accent);font-weight:700}
+table.fate tr.sum td{border-top:2px solid var(--line)}
+#dice3d{position:fixed;inset:0;pointer-events:none;z-index:8}
+#dice3d canvas{width:100%;height:100%;display:block;opacity:1;transition:opacity .6s}
+#dice3d canvas.dice-box-canvas--hide{opacity:0}
+.panes{display:flex;gap:4px;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:10px}
+.panes button{border:1px solid var(--line);background:var(--paper);border-radius:4px;padding:4px 12px;cursor:pointer;font-family:var(--f-display);font-size:16px}
+.panes button[aria-selected="true"]{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.occbox{border:1px solid var(--sunk);border-radius:5px;padding:8px 10px;display:flex;flex-direction:column;gap:6px}
+.occ,.budget{display:flex;gap:4px 22px;flex-wrap:wrap;align-items:baseline}
+.over{color:var(--bad)}
+.wpn{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px 8px;border:1px solid var(--line);border-radius:5px;padding:8px 10px;background:var(--paper)}
+.wpn .w2{grid-column:span 2}.wpn .wbtn{grid-column:1/-1;justify-content:flex-end}
+@media (max-width:560px){.wpn{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.rows{display:flex;flex-direction:column;gap:6px}.rw{display:grid;gap:6px;align-items:center}
+.grow-row{display:grid;grid-template-columns:auto minmax(0,1.3fr) 110px minmax(0,1.5fr) auto;gap:6px;align-items:center}
+.grow-row.zero input[type=text]{color:var(--muted);text-decoration:line-through}
+.qty{display:flex;gap:3px;align-items:center}.qty input{width:44px;text-align:center;padding:3px 2px}
+.qty .step{width:24px;height:24px;border-radius:50%;border:1px solid var(--line);background:var(--card);cursor:pointer;line-height:1;flex:none}
+@media (max-width:560px){.grow-row{grid-template-columns:auto minmax(0,1fr) 80px auto}.grow-row input[data-f$=".note"]{grid-column:1/-1;grid-row:2}}
+.gfind{order:-1;border-bottom:1px solid var(--sunk);padding-bottom:10px;display:flex;flex-direction:column;gap:6px}
+.card:has(>.gfind)>header{order:-2}
+.gres{display:flex;flex-direction:column}
+#acPop{position:absolute;z-index:40;background:var(--card);border:2px solid var(--ink);max-height:280px;overflow:auto}
+#acPop button{padding:7px 10px}
+.gres button{display:grid;grid-template-columns:minmax(0,1.3fr) 110px minmax(0,1.5fr);gap:10px;text-align:left;font:inherit;color:inherit;background:none;border:0;border-bottom:1px solid var(--sunk);padding:6px 4px;cursor:pointer;align-items:baseline}
+.gres button:hover{background:var(--accent);color:var(--on-accent)}.gres button:hover .muted{color:var(--on-accent)}
+.bgrow{display:flex;gap:10px;align-items:flex-end}
+.wiki{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:10px}
+.wk{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:10px 12px;display:flex;flex-direction:column;gap:6px;min-width:0}
+.wk header{display:flex;gap:6px;align-items:baseline;flex-wrap:wrap}.wk .sp{flex:1}
+.kv{display:flex;gap:2px 14px;flex-wrap:wrap;font-size:13.5px}
+.wref{margin:0;padding-left:18px;font-size:13px;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:1px 18px}
+.wk.price{flex-direction:row;justify-content:space-between;align-items:baseline;gap:10px;padding:6px 12px}
+.camp{padding:0;gap:0}
+.camphead{display:flex;gap:6px 10px;align-items:baseline;flex-wrap:wrap;width:100%;text-align:left;background:none;border:0;padding:14px 16px;cursor:pointer;font:inherit;color:inherit}
+.ctitle{font-family:var(--f-display);font-size:22px;line-height:1.2}
+.camphead .sp{flex:1}
+.campbody{padding:12px 16px 16px;display:flex;flex-direction:column;gap:14px;border-top:1px solid var(--line)}
+.pill.st.warn{border-color:var(--warn);color:var(--warn)}.pill.st.good{border-color:var(--good);color:var(--good)}.pill.st.bad{border-color:var(--bad);color:var(--bad)}
+.qwrap{display:grid;grid-template-columns:260px minmax(0,1fr);gap:14px;align-items:start}
+@media (max-width:760px){.qwrap{grid-template-columns:minmax(0,1fr)}}
+.qlist{border:1px solid var(--line);border-radius:8px;background:var(--paper);overflow:hidden;padding-bottom:6px}
+.qlh{padding:10px 14px;border-bottom:1px solid var(--line);font-family:var(--f-display);font-size:17px}
+.qg{display:flex;gap:6px;align-items:baseline;width:100%;border:0;background:none;padding:10px 14px 4px;font:inherit;font-weight:700;cursor:pointer;color:inherit;text-align:left}
+.qg .sp{flex:1}
+.qi{display:flex;flex-direction:column;gap:4px;align-items:flex-start;width:100%;border:0;border-left:3px solid transparent;background:none;padding:8px 14px 8px 26px;cursor:pointer;font:inherit;color:inherit;text-align:left}
+.qi[aria-pressed="true"]{background:var(--card);border-left-color:var(--accent)}
+.qi .qt{font-family:var(--f-display);font-size:16px;overflow-wrap:anywhere}
+.qd{border:1px solid var(--line);border-radius:8px;background:var(--paper);padding:18px 20px;display:flex;flex-direction:column;gap:12px;min-height:320px;min-width:0}
+.qd .qplace{border:0;background:none;color:var(--warn);font-weight:700;padding:0;width:auto;max-width:260px}
+.qd .qtitle{border:0;border-bottom:1px solid transparent;border-radius:0;background:none;font-family:var(--f-display);font-size:30px;padding:0;line-height:1.25}
+.qd .qtitle:focus{border-bottom-color:var(--line)}
+.goals{border:1px solid var(--line);border-radius:8px;background:var(--card);padding:12px 14px;display:flex;flex-direction:column;gap:6px}
+.goal{display:grid;grid-template-columns:16px minmax(0,1fr) auto;gap:8px;align-items:center}
+.goal.done input[type=text]{text-decoration:line-through;color:var(--muted)}
+.qd textarea{border:0;background:none;padding:0;min-height:140px;font-size:15.5px}
+.igrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,270px),1fr));gap:12px}
+.icard{text-align:left;font:inherit;color:inherit;background:var(--paper);border:1px solid var(--line);border-left:4px solid var(--ic);border-radius:8px;padding:16px;display:flex;flex-direction:column;gap:10px;cursor:pointer;min-width:0}
+.icard:hover{border-color:var(--ic)}
+.ihead{display:flex;gap:10px;align-items:center}
+.idot{width:36px;height:36px;border-radius:8px;border:1px solid var(--ic);color:var(--ic);flex:none;display:grid;place-items:center;font-family:var(--f-display);font-size:18px}
+.ititle{font-family:var(--f-display);font-size:19px;display:block;line-height:1.25;overflow-wrap:anywhere}
+.ibody{font-size:14px;color:var(--muted);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;white-space:pre-wrap;min-height:3em}
+.ifoot{display:flex;justify-content:space-between;gap:8px;border-top:1px solid var(--line);padding-top:8px;align-items:center}
+.iedit{grid-column:1/-1;border:1px solid var(--line);border-left:4px solid var(--ic);border-radius:8px;background:var(--paper);padding:16px;display:flex;flex-direction:column;gap:10px}
+.ititle-in{font-family:var(--f-display);font-size:19px}
+.wtabs{display:flex;gap:4px;flex-wrap:wrap}
+.wtabs button{border:1px solid var(--line);background:var(--paper);border-radius:4px;padding:5px 14px;cursor:pointer;font-family:var(--f-display);font-size:17px;color:inherit}
+.wtabs button[aria-selected="true"]{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.wtiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,210px),1fr));gap:10px}
+.wtile{text-align:left;font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:14px 16px;cursor:pointer;display:grid;grid-template-columns:1fr auto;gap:2px 8px;align-items:baseline}
+.wtile:hover{border-color:var(--ink)}
+.wtile b{font-family:var(--f-display);font-weight:400;font-size:22px}.wtile .num{font-size:20px;font-weight:700}.wtile .small{grid-column:1/-1}
+.facets{gap:8px}
+.frow{display:grid;grid-template-columns:150px minmax(0,1fr);gap:4px 12px;align-items:start;border-top:1px solid var(--sunk);padding-top:8px}
+@media (max-width:640px){.frow{grid-template-columns:minmax(0,1fr)}}
+.flab{font-size:13px;font-weight:600;padding-top:3px}.flab small{display:block;font-weight:400;color:var(--muted);font-size:11.5px}
+.fopts{display:flex;flex-wrap:wrap;gap:5px}
+.fchk{display:inline-flex;gap:5px;align-items:center;border:1px solid var(--line);border-radius:4px;padding:2px 8px;font-size:13px;cursor:pointer;background:var(--paper)}
+.fchk small{color:var(--muted);font-family:var(--f-num);font-size:11px}
+.fchk input{width:14px;height:14px}
+.fchk:has(input:checked){border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.wlist{display:flex;flex-direction:column;gap:8px}
+.wlist .wk{background:var(--paper)}
+.wcols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:2px 20px}
+table.wt td,table.wt th{padding:6px 8px;vertical-align:top}
+table.wt th{white-space:nowrap;position:sticky;top:0;background:var(--card)}
+table.wt td{white-space:nowrap}
+table.wt td:first-child,table.wt td:last-child{white-space:normal;min-width:150px}
+table.wt td.wrap{white-space:normal;min-width:130px}
+table.wt tbody tr:hover{background:var(--paper)}
+.empty{border:1px solid var(--sunk);border-radius:6px;padding:22px;text-align:center;color:var(--muted);display:flex;flex-direction:column;gap:10px;align-items:center}
+
+/* ---- 瑞士国际主义风格覆盖 ---- */
+*,*::before,*::after{border-radius:0!important;box-shadow:none!important}
+a{color:var(--link)}
+.top{padding-top:22px;align-items:flex-end}
+.top h1{font-size:34px;line-height:1}
+nav.tabs{border-bottom:2px solid var(--ink);gap:0;padding-top:14px}
+nav.tabs a{border:0;border-bottom:4px solid transparent;margin:0 14px -2px 0;padding:8px 6px 6px 0;color:var(--ink2);background:none}
+nav.tabs a[aria-current="page"]{background:none;border:0;border-bottom:4px solid var(--accent);color:var(--ink)}
+.card{background:var(--card);border:1px solid var(--line);border-top:3px solid var(--ink);padding:16px 18px}
+.label{letter-spacing:.1em;color:var(--ink2);font-weight:700;font-size:11.5px}
+.btn{background:transparent;border:1px solid var(--ink);color:var(--ink)}
+.btn:hover{background:var(--ink);color:var(--paper)}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.btn.pri:hover{background:var(--ink);border-color:var(--ink)}
+.btn.ghost{border-color:transparent}
+.btn.danger{color:var(--bad);border-color:var(--bad)}.btn.danger:hover{background:var(--bad);color:var(--on-accent)}.btn.ghost.danger{border-color:transparent}
+:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.pill{border-color:var(--line);color:var(--ink2)}
+.pill.on{border-color:var(--bad);color:var(--bad)}
+.pill.on.warn,.pill.st.warn{background:var(--gold);border-color:var(--gold);color:var(--ink);font-weight:700}
+.pill.st.good{background:var(--good);border-color:var(--good);color:var(--on-accent)}
+.pill.st.bad{background:var(--bad);border-color:var(--bad);color:var(--on-accent)}
+.panes button,.wtabs button{border:1px solid var(--ink);background:transparent;color:var(--ink)}
+.panes button[aria-selected="true"],.wtabs button[aria-selected="true"],.seg button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.seg{border-color:var(--ink)}.seg button{background:transparent}
+.stampbox{background:var(--accent);color:var(--on-accent);border:0}
+.stampbox .st-title,.stampbox .st-sub{color:var(--on-accent);opacity:.85}
+.st-tag{transform:none!important;border:0;background:var(--gold);color:var(--ink)!important;padding:5px 12px}
+.st-tag.bad{background:var(--bad);color:var(--on-accent)!important}
+.st-tag.good{background:var(--on-accent);color:var(--accent)!important}
+@media (prefers-reduced-motion:no-preference){.stampbox.hit .st-tag{animation:slab .2s ease-out}@keyframes slab{from{opacity:0;translate:0 -8px}to{opacity:1;translate:0 0}}}
+.rc{border:1px solid var(--line);border-left:6px solid var(--sunk)}
+.rc[aria-pressed="true"]{border-color:var(--ink);border-left:6px solid var(--accent)}
+.bar{background:var(--sunk);height:4px}.bar.san i{background:var(--accent)}.bar.luck i{background:var(--gold)}
+.vital,.ch,.wpn,.qlist,.qd,.icard,.iedit,.wlist .wk,.goals{background:var(--paper);border-color:var(--line)}
+.vital input,.ch input{background:var(--card)}
+.qi[aria-pressed="true"]{background:var(--sunk);border-left-color:var(--accent)}
+.qd .qplace{color:var(--gold-text)}
+.job{color:var(--sunk)}.job.on{color:var(--gold-text)}
+th{color:var(--ink);font-weight:700;letter-spacing:.06em}
+table.wt th{border-bottom:2px solid var(--ink);background:var(--card)}
+th,td{border-bottom:1px solid var(--sunk)}
+.fchk{background:transparent}
+.fchk:has(input:checked){background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
+.fchk:has(input:checked) small{color:var(--on-accent)}
+.wtile{border:1px solid var(--line);border-top:3px solid var(--ink)}
+.wtile:hover{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}.wtile:hover .small{color:var(--on-accent)}
+#toast{background:var(--accent);color:var(--on-accent)}
+#status{border-color:var(--line);color:var(--ink2)}
+.empty{border:1px solid var(--line)}
+.occbox{border:1px solid var(--line);border-left:6px solid var(--gold)}
+.card.camp{padding:0}.camp .camphead{padding:16px 18px}.ctitle{font-size:24px}
+.over{color:var(--bad)}
+#log li{border-top:1px solid var(--sunk)}
+
+/* ---- 骰盘悬浮窗 ---- */
+body.float-on:not([data-tab="dice"]) #tray{display:flex;position:fixed;right:16px;bottom:16px;width:min(372px,calc(100vw - 32px));max-height:min(80vh,calc(100vh - 32px));overflow:auto;z-index:20;background:var(--paper);border:2px solid var(--ink);padding:0 12px 12px}
+.floathead{display:none}
+body.float-on:not([data-tab="dice"]) .floathead{display:flex;gap:8px;align-items:center;position:sticky;top:0;background:var(--ink);color:var(--paper);margin:0 -12px;padding:6px 12px;cursor:move;z-index:2;touch-action:none;user-select:none}
+.floathead .small{color:var(--paper);opacity:.7}
+.floathead .btn{border-color:var(--paper);color:var(--paper)}.floathead .btn:hover{background:var(--paper);color:var(--ink)}
+body.float-on:not([data-tab="dice"]) #tray>[data-tc]:not([data-tc="quick"]),body.float-on:not([data-tab="dice"]) #tray>#d3wrap{display:none}
+body.float-on:not([data-tab="dice"]) #tray{width:min(340px,calc(100vw - 32px))}
+#floatBtn{position:fixed;right:16px;bottom:16px;z-index:19;padding:10px 20px;font-weight:700;font-size:16px}
+body.float-on #floatBtn,body[data-tab="dice"] #floatBtn{display:none}
+body[data-tab="dice"] #tray{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:14px;align-items:start}
+body[data-tab="dice"] #tray .stampbox,body[data-tab="dice"] #tray #d3wrap{grid-column:1/-1}
+#dice3d{z-index:30}
+#toast{right:auto;max-width:min(520px,calc(100vw - 140px))}
+.shell{padding-bottom:90px}
+</style>
+</head>
+<body data-tab="sheets">
+<div class="top">
+  <h1>CoC 跑团助手</h1>
+  <span class="sub">克苏鲁的呼唤 第七版 · 守秘人与调查员共用</span>
+  <span id="status">本机保存</span>
+</div>
+<nav class="tabs" aria-label="分区">
+  <a href="#dice">骰盘</a>
+  <a href="#sheets">调查员</a>
+  <a href="#rules">速查</a>
+  <a href="#wiki">百科</a>
+  <a href="#journal">进度</a>
+  <a href="#links">资料</a>
+</nav>
+
+<div class="shell">
+  <main id="main"></main>
+
+  <aside id="tray" aria-label="骰盘">
+    <div class="floathead" id="floatHead"><b>骰盘</b><span class="small">拖动这一栏可以移动</span><span class="sp grow"></span><button class="btn sm" type="button" id="floatHide">收起</button></div>
+    <div class="stampbox" id="stamp" aria-live="polite">
+      <div class="st-big">--</div>
+      <div class="st-tag">待掷</div>
+      <div class="st-title">点下面任意一颗骰子，或在人物卡上点「掷」。</div>
+      <div class="st-sub"></div>
+    </div>
+
+    <label class="row small" id="d3wrap" for="d3on" hidden style="gap:6px"><input type="checkbox" id="d3on"> 3D 骰子（关掉后直接出数）</label>
+
+    <div class="card" data-tc="check">
+      <header><h3>技能检定</h3><span class="sp"></span><label class="row small" for="whoSel" style="gap:6px;flex-wrap:nowrap"><span class="label">按谁的数值</span><select id="whoSel" style="width:auto;max-width:170px;padding:2px 6px"></select></label></header>
+      <div class="row">
+        <label class="field" style="width:84px"><span class="label">检定值</span><input type="number" id="chkTarget" min="0" max="999" value="50" inputmode="numeric"></label>
+        <label class="field grow"><span class="label">名目（可空）</span><input type="text" id="chkLabel" placeholder="例如：侦查"></label>
+      </div>
+      <div class="row">
+        <span class="label">惩罚骰 / 奖励骰</span>
+        <span class="seg" id="bpSeg" role="group" aria-label="奖励骰与惩罚骰">
+          <button type="button" data-bp="-2">−2</button><button type="button" data-bp="-1">−1</button><button type="button" data-bp="0" aria-pressed="true">0</button><button type="button" data-bp="1">+1</button><button type="button" data-bp="2">+2</button>
+        </span>
+        <span class="sp grow"></span>
+        <button class="btn pri" type="button" id="chkGo">掷 D100</button>
+      </div>
+    </div>
+
+    <div class="card" data-tc="quick">
+      <header><h3>随手一掷</h3></header>
+      <div class="dice">
+        <button class="btn" data-quick="1d100">D100</button><button class="btn" data-quick="1d20">D20</button><button class="btn" data-quick="1d12">D12</button><button class="btn" data-quick="1d10">D10</button>
+        <button class="btn" data-quick="1d8">D8</button><button class="btn" data-quick="1d6">D6</button><button class="btn" data-quick="1d4">D4</button><button class="btn" data-quick="1d3">D3</button>
+      </div>
+      <div class="row">
+        <input class="grow" type="text" id="expr" placeholder="算式，例如 2D6+6 或 3D6×5" aria-label="骰子算式">
+        <button class="btn" type="button" id="exprGo">掷</button>
+      </div>
+      <div class="chips">
+        <button class="pill" data-quick="3d6*5">3D6×5</button><button class="pill" data-quick="(2d6+6)*5">(2D6+6)×5</button><button class="pill" data-quick="2d6">2D6</button><button class="pill" data-quick="1d10+2">1D10+2</button><button class="pill" data-act="bout">疯狂症状 1D10</button>
+      </div>
+    </div>
+
+    <div class="card" data-tc="san">
+      <header><h3>理智检定</h3></header>
+      <div class="row">
+        <label class="field grow"><span class="label">调查员</span><select id="sanWho"></select></label>
+        <label class="field" style="width:110px"><span class="label">成功/失败损失</span><input type="text" id="sanLoss" value="0/1D6"></label>
+      </div>
+      <div class="row"><span class="small muted grow">掷骰后自动扣除理智。</span><button class="btn pri" type="button" id="sanGo">掷理智</button></div>
+    </div>
+
+    <div class="card" data-tc="log">
+      <header><h3>掷骰记录</h3><span class="sp"></span><button class="btn sm ghost" type="button" id="logClear">清空</button></header>
+      <ol id="log"></ol>
+    </div>
+
+    <div class="card" data-tc="fate">
+      <header><h3>天命骰</h3><span class="sp"></span><button class="btn sm pri" type="button" data-act="fate">掷 5 组</button></header>
+      <div id="fate"></div>
+    </div>
+  </aside>
+</div>
+<datalist id="occList"></datalist><datalist id="wpnList"></datalist>
+<div id="toast" hidden></div>
+<div id="acPop" class="gres" hidden></div>
+<button class="btn pri" type="button" id="floatBtn" aria-label="显示骰盘悬浮窗">骰盘</button>
+<div id="dice3d" aria-hidden="true"></div>
+
+<script>
+'use strict';
+/* ---------- 规则数据 ---------- */
+// [key, 中文, 英文, 基础值('dex'=敏捷÷2,'edu'=教育), 分类, 一句话用途]
+const SKILLS=[
+['accounting','会计','Accounting',5,'学识','看懂账本，发现资金往来里的猫腻。'],
+['anthropology','人类学','Anthropology',1,'学识','通过习俗与行为判断一个人或族群的文化背景。'],
+['appraise','估价','Appraise',5,'学识','判断物品的价值、年代与真伪。'],
+['archaeology','考古学','Archaeology',1,'学识','鉴定古代遗物，规划和进行发掘。'],
+['art','技艺','Art / Craft',5,'学识','绘画、摄影、木工、表演等专长，使用时写明具体哪一项。'],
+['charm','魅惑','Charm',15,'社交','靠魅力和好感让人愿意帮忙。'],
+['climb','攀爬','Climb',20,'行动','爬墙、爬树、攀岩壁。'],
+['computer','计算机使用','Computer Use',5,'技术','现代背景：编程、检索与入侵电子系统。'],
+['credit','信用评级','Credit Rating',0,'社交','财富与社会地位，决定生活水平和别人对你的第一印象。'],
+['mythos','克苏鲁神话','Cthulhu Mythos',0,'学识','对神话真相的了解。无法用点数购买，数值越高理智上限越低。'],
+['disguise','乔装','Disguise',5,'社交','改变外貌、声音和举止，冒充他人。'],
+['dodge','闪避','Dodge','dex','战斗','躲开攻击。基础值是敏捷的一半。'],
+['drive','汽车驾驶','Drive Auto',20,'行动','危险或追逐中的驾驶才需要检定。'],
+['elec','电气维修','Electrical Repair',10,'技术','修理或改装电气设备。'],
+['electronics','电子学','Electronics',1,'技术','现代背景：检修电子设备。'],
+['fasttalk','话术','Fast Talk',5,'社交','用连珠炮式的说辞短时间唬住对方。'],
+['brawl','格斗（斗殴）','Fighting (Brawl)',25,'战斗','拳脚与小刀、棍棒等简单近战武器。'],
+['handgun','射击（手枪）','Firearms (Handgun)',20,'战斗','各类手枪。'],
+['rifle','射击（步枪/霰弹枪）','Firearms (Rifle/Shotgun)',25,'战斗','步枪与霰弹枪。'],
+['firstaid','急救','First Aid',30,'行动','紧急处理伤口，恢复 1 点生命，或稳住濒死者。'],
+['history','历史','History',5,'学识','回忆某地、某人或某事件的历史背景。'],
+['intimidate','恐吓','Intimidate',15,'社交','用武力或心理威胁逼人就范。'],
+['jump','跳跃','Jump',20,'行动','跳过障碍，或从高处安全落地。'],
+['otherlang','外语','Language (Other)',1,'学识','每门语言单独计算，使用时写明语种。'],
+['ownlang','母语','Language (Own)','edu','学识','基础值等于教育。'],
+['law','法律','Law',5,'学识','了解法律条文与办案程序。'],
+['library','图书馆使用','Library Use',20,'调查','在图书馆、档案室、报纸堆里找到需要的资料。'],
+['listen','聆听','Listen',20,'调查','听见微弱的声响，或隔门听清谈话。'],
+['locksmith','锁匠','Locksmith',1,'技术','开锁、配钥匙、修锁。'],
+['mech','机械维修','Mechanical Repair',10,'技术','修理机器，做木工、管道之类的活。'],
+['medicine','医学','Medicine',1,'学识','诊断与治疗伤病，恢复 1D3 点生命。'],
+['nature','博物学','Natural World',10,'学识','关于动植物和自然环境的民间知识。'],
+['navigate','领航','Navigate',10,'行动','读地图、辨方向、规划路线。'],
+['occult','神秘学','Occult',5,'学识','认出人类的神秘学传统、符号与秘密结社，不等于神话知识。'],
+['heavy','操作重型机械','Operate Heavy Machinery',1,'技术','驾驶吊车、推土机、蒸汽机等大型设备。'],
+['persuade','说服','Persuade',10,'社交','用讲道理的方式长时间交谈，改变对方的想法。'],
+['pilot','驾驶','Pilot',1,'行动','飞机、船只等，使用时写明具体哪一类。'],
+['psychoanalysis','精神分析','Psychoanalysis',1,'学识','治疗心理创伤，帮助恢复理智。'],
+['psychology','心理学','Psychology',10,'调查','看出对方的动机，判断是否在说谎。'],
+['ride','骑术','Ride',5,'行动','骑马或其他坐骑。'],
+['science','科学','Science',1,'学识','化学、物理、生物等，使用时写明具体哪一门。'],
+['sleight','妙手','Sleight of Hand',10,'行动','扒窃、藏匿小物件、变戏法。'],
+['spot','侦查','Spot Hidden',25,'调查','发现隐藏的线索、暗门或埋伏的人。'],
+['stealth','潜行','Stealth',20,'行动','不被发现地移动或躲藏。'],
+['survival','生存','Survival',10,'行动','在荒野等极端环境中求生，使用时写明环境。'],
+['swim','游泳','Swim',20,'行动','危险水域中才需要检定。'],
+['throw','投掷','Throw',20,'战斗','把东西准确扔向目标。'],
+['track','追踪','Track',10,'调查','沿着脚印和痕迹追踪人或动物。'],
+['animal','驯兽','Animal Handling',5,'行动','非常规技能：指挥和训练动物。'],
+['hypnosis','催眠','Hypnosis',1,'学识','非常规技能：让自愿者进入催眠状态。'],
+['demolitions','爆破','Demolitions',1,'技术','非常规技能：安全地布置和拆除炸药。'],
+['diving','潜水','Diving',1,'行动','非常规技能：使用潜水装备在水下活动。'],
+['lipread','读唇','Lip Reading',1,'调查','非常规技能：看口型读出对方在说什么。'],
+['artillery','炮术','Artillery',1,'战斗','非常规技能：操作火炮等战场重武器。'],
+['lore','学识','Lore',1,'学识','非常规技能：某个冷门领域的专门知识，使用时写明领域。']
+];
+const SK={}; SKILLS.forEach(s=>SK[s[0]]={key:s[0],cn:s[1],en:s[2],base:s[3],cat:s[4],desc:s[5]});
+const CHARS=[['STR','力量'],['CON','体质'],['SIZ','体型'],['DEX','敏捷'],['APP','外貌'],['INT','智力'],['POW','意志'],['EDU','教育']];
+const FLAGS=[['major','重伤'],['dying','濒死'],['out','昏迷'],['temp','临时疯狂','warn'],['indef','不定性疯狂','warn']];
+const SPEC={art:'哪一项',otherlang:'语种',science:'哪一门',pilot:'哪一类',survival:'环境',lore:'领域'};
+const BG=[['look','形象描述'],['belief','思想与信念'],['people','重要之人'],['place','意义非凡之地'],['treasure','宝贵之物'],['trait','特质'],['scars','伤口和疤痕'],['phobia','恐惧症和躁狂症']];
+const PANES=[['main','概览'],['skills','技能'],['combat','战斗'],['gear','资产与物品'],['bg','背景'],['log','经历与神话']];
+const WEALTH={'1920s':[[0,0,'身无分文','0.5','没有','0.5'],[1,9,'拮据',1,10,'2'],[10,49,'标准',2,50,'10'],[50,89,'小康',5,500,'50'],[90,98,'富裕',20,2000,'250'],[99,999,'富豪','50000','500 万以上','5000']],
+  '现代':[[0,0,'身无分文','10','没有','10'],[1,9,'拮据',20,200,'40'],[10,49,'标准',40,1000,'200'],[50,89,'小康',100,10000,'1000'],[90,98,'富裕',400,40000,'5000'],[99,999,'富豪','1000000','1 亿以上','100000']]};
+const ATTR={教育:'EDU',敏捷:'DEX',力量:'STR',外貌:'APP',意志:'POW',体质:'CON',体型:'SIZ',智力:'INT'};
+const WSK={斗殴:'brawl',手枪:'handgun','步枪/霰弹枪':'rifle',投掷:'throw',炮术:'artillery',电气维修:'elec',爆破:'demolitions'};
+const JOBRE={charm:/取悦|魅惑/,nature:/自然|博物/,navigate:/导航|领航/,library:/图书馆/,ride:/骑术|骑乘/,computer:/计算机/,art:/技艺|艺术/,otherlang:/外语/,ownlang:/母语/,brawl:/格斗/,handgun:/射击/,rifle:/射击/,spot:/侦查|侦察/,heavy:/重型机械/,pilot:/(^|[^车])驾驶/,drive:/汽车驾驶/,archaeology:/考古/};
+let WIKI=[],WIKI_ERR=false;
+const BOUT=['失忆：回过神来时身处陌生的地方，不记得刚才发生了什么。','假性残疾：突然失明、失聪或肢体无法动弹。','暴力倾向：不分敌我地攻击周围的人。','偏执：坚信所有人都在针对自己。','人际依赖：把在场某人当成自己生命中重要的人。','昏厥：当场昏倒。','逃避：不顾一切地逃离现场。','歇斯底里：无法控制地大笑、哭泣或尖叫。','恐惧：获得一种新的恐惧症。','躁狂：获得一种新的躁狂症。'];
+
+/* ---------- 工具 ---------- */
+const $=(s,r=document)=>r.querySelector(s);
+const $$=(s,r=document)=>[...r.querySelectorAll(s)];
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const n=v=>{v=Number(v);return Number.isFinite(v)?v:0};
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const rnd=m=>1+Math.floor(Math.random()*m);
+const hf=v=>Math.floor(v/2)+'/'+Math.floor(v/5);
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+function setPath(o,path,v){const ks=path.split('.');for(let i=0;i<ks.length-1;i++){if(o[ks[i]]==null||typeof o[ks[i]]!=='object')o[ks[i]]={};o=o[ks[i]]}const k=ks[ks.length-1];if(v===undefined)delete o[k];else o[k]=v}
+function getPath(o,path){for(const k of path.split('.')){if(o==null)return undefined;o=o[k]}return o}
+
+/* ---------- 骰子 ---------- */
+function parseDice(src,mode,given,plan){
+  const s=String(src).replace(/\s+/g,'').replace(/[×xX＊]/g,'*').replace(/＋/g,'+').replace(/[－—]/g,'-').replace(/（/g,'(').replace(/）/g,')').toLowerCase();
+  let i=0;const parts=[];
+  const num=()=>{const st=i;while(i<s.length&&s[i]>='0'&&s[i]<='9')i++;return st===i?null:parseInt(s.slice(st,i),10)};
+  function factor(){
+    if(s[i]==='-'){i++;return -factor()}
+    if(s[i]==='('){i++;const v=expr();if(s[i]!==')')throw new Error('bad');i++;return v}
+    let c=num();
+    if(s[i]==='d'){i++;const m=num();if(!m)throw new Error('bad');if(c==null)c=1;if(c<1||c>100||m>1000)throw new Error('bad');
+      if(plan)plan.push({c,m});let sum=0;const rs=[];for(let k=0;k<c;k++){const r=mode==='max'?m:mode==='plan'?1:(given&&given[m]&&given[m].length?given[m].shift():rnd(m));rs.push(r);sum+=r}
+      parts.push(c+'D'+m+'='+rs.join('+'));return sum}
+    if(c==null)throw new Error('bad');return c}
+  function term(){let v=factor();while(s[i]==='*'||s[i]==='/'){const op=s[i++];const f2=factor();v=op==='*'?v*f2:(f2?Math.trunc(v/f2):0)}return v}
+  function expr(){let v=term();while(s[i]==='+'||s[i]==='-'){const op=s[i++];const t=term();v=op==='+'?v+t:v-t}return v}
+  if(!s)throw new Error('bad');const total=expr();if(i<s.length)throw new Error('bad');
+  return{total,detail:parts.join('  ')};
+}
+const D3={box:null,ready:false,on:true,busy:false,clearT:0};
+try{const s3=localStorage.getItem('coc-keeper-3d');D3.on=s3?s3==='1':!matchMedia('(prefers-reduced-motion: reduce)').matches}catch(e){}
+window.__d3=box=>{D3.box=box;D3.ready=true;const w=$('#d3wrap');w.hidden=false;$('#d3on').checked=D3.on};
+async function throw3d(groups){
+  if(!D3.ready||!D3.on||D3.busy)return null;
+  D3.busy=true;clearTimeout(D3.clearT);
+  try{
+    const res=await Promise.race([D3.box.roll(groups.map(g=>g.qty+'d'+g.sides)),new Promise(r=>setTimeout(()=>r(null),9000))]);
+    if(!Array.isArray(res))return null;
+    const out=groups.map(()=>[]);
+    for(const d of res){if(!out[d.groupId]||typeof d.value!=='number')return null;out[d.groupId].push(d.value)}
+    if(out.some((a,i)=>a.length!==groups[i].qty))return null;
+    D3.clearT=setTimeout(()=>{try{D3.box.clear()}catch(e){}},3500);
+    return out;
+  }catch(e){return null}finally{D3.busy=false}
+}
+async function d100(bp){
+  let units,tens=[];
+  const r3=await throw3d([{qty:1+Math.abs(bp),sides:'%'},{qty:1,sides:10}]);
+  if(r3){tens=r3[0].map(x=>Math.round(x/10)%10);units=r3[1][0]%10}
+  else{units=rnd(10)-1;for(let k=0;k<=Math.abs(bp);k++)tens.push(rnd(10)-1)}
+  const cands=tens.map(t=>(t*10+units)||100);
+  const roll=bp>0?Math.min(...cands):bp<0?Math.max(...cands):cands[0];
+  return{roll,cands};
+}
+function judge(roll,t){
+  if(roll===1)return{tag:'大成功',cls:'crit',ok:true};
+  if(roll===100)return{tag:'大失败',cls:'bad',ok:false};
+  if(roll<=t){
+    if(roll<=Math.floor(t/5))return{tag:'极难成功',cls:'good',ok:true};
+    if(roll<=Math.floor(t/2))return{tag:'困难成功',cls:'good',ok:true};
+    return{tag:'成功',cls:'good',ok:true}}
+  if(t<50&&roll>=96)return{tag:'大失败',cls:'bad',ok:false};
+  return{tag:'失败',cls:'bad',ok:false};
+}
+
+/* ---------- 状态与存档 ---------- */
+const KEY='coc-keeper-v1',LOGKEY='coc-keeper-log-v1';
+const COLS=['investigators','sessions','clues','npcs','campaign','quests','intel'];
+const store={data:{investigators:{},sessions:{},clues:{},npcs:{},campaign:{},quests:{},intel:{}},pending:{},inflight:{},db:null,ready:{},mode:'local',blocked:false,slow:false,retries:0};
+const state={tab:'sheets',sel:null,bp:0,log:[],ui:{skq:'',skOnly:false,refq:'',refcat:'',imp:false,exp:'',pane:'main',wq:'',wcat:'',wera:'',wmax:100,wf:{},gq:'',camp:null,jtab:'quests',quest:null,qshut:{},icat:'',iplace:'',iq:'',iedit:''}};
+try{const m=JSON.parse(localStorage.getItem(KEY)||'null');if(m&&m.data){for(const c of COLS)if(m.data[c]&&typeof m.data[c]==='object')store.data[c]=m.data[c];store.pending=m.pending||{}}}catch(e){}
+try{const l=JSON.parse(localStorage.getItem(LOGKEY)||'null');if(Array.isArray(l))state.log=l.slice(0,60)}catch(e){}
+let persistT,pumpT;
+function persist(){clearTimeout(persistT);persistT=setTimeout(()=>{try{localStorage.setItem(KEY,JSON.stringify({data:store.data,pending:store.pending}))}catch(e){}},300)}
+function save(col,id){store.pending[col+'/'+id]='set';persist();schedulePump();setStatus()}
+function removeDoc(col,id){delete store.data[col][id];store.pending[col+'/'+id]='delete';persist();schedulePump();setStatus()}
+function schedulePump(ms){clearTimeout(pumpT);pumpT=setTimeout(pump,ms==null?800:ms)}
+function pump(){
+  if(!store.db||store.blocked)return;
+  for(const path of Object.keys(store.pending)){
+    const cut=path.indexOf('/'),col=path.slice(0,cut),id=path.slice(cut+1);
+    if(!store.ready[col]||store.inflight[path])continue;
+    const op=store.pending[path];delete store.pending[path];store.inflight[path]=1;
+    let p;
+    try{const ref=store.db.doc(path);const doc=store.data[col]&&store.data[col][id];
+      p=(op==='delete'||!doc)?ref.delete():ref.set(JSON.parse(JSON.stringify(doc)))}catch(e){p=Promise.reject({code:'invalid_argument'})}
+    p.then(()=>{store.retries=0;done()},e=>{
+      if(!store.pending[path])store.pending[path]=op;
+      const code=e&&e.code;
+      if((code==='unavailable'||code==='resource_exhausted')&&store.retries<3){store.retries++;delete store.inflight[path];persist();schedulePump(4000);setStatus();return}
+      store.blocked=true;done()});
+    function done(){delete store.inflight[path];persist();if(store.pending[path]&&!store.blocked)schedulePump(200);setStatus()}
+  }
+  setStatus();
+}
+function setStatus(){
+  const el=$('#status');let t,w=false;
+  const busy=Object.keys(store.inflight).length||Object.keys(store.pending).length;
+  if(store.blocked){t='改动没有存到云端，只留在本浏览器';w=true}
+  else if(store.mode==='cloud')t=busy?'保存中…':'已保存到云端';
+  else if(store.mode==='connecting'){t=store.slow?'云存档还没连上，改动先存本机':'正在连接云存档…';w=store.slow}
+  else t='保存在本浏览器';
+  el.textContent=t;el.classList.toggle('warn',w);
+}
+function startCloud(db){
+  store.db=db;store.mode='connecting';setStatus();
+  const timer=setTimeout(()=>{if(store.mode==='connecting'){store.slow=true;setStatus()}},10000);
+  for(const col of COLS){
+    db.collection(col).onSnapshot(snap=>{
+      if(snap.metadata&&snap.metadata.fromCache&&!store.ready[col])return;
+      if(!store.ready[col]){store.ready[col]=true;if(COLS.every(c=>store.ready[c])){clearTimeout(timer);store.mode='cloud';store.slow=false}}
+      const seen={};
+      for(const d of snap.docs){const path=col+'/'+d.id;seen[d.id]=1;if(store.pending[path]||store.inflight[path])continue;const body=d.data();if(body)store.data[col][d.id]=JSON.parse(JSON.stringify(body))}
+      if(!(snap.metadata&&snap.metadata.fromCache))for(const id of Object.keys(store.data[col])){const path=col+'/'+id;if(!seen[id]&&!store.pending[path]&&!store.inflight[path])delete store.data[col][id]}
+      persist();pump();setStatus();requestRender();
+    },()=>{clearTimeout(timer);store.blocked=true;setStatus()});
+  }
+}
+
+/* ---------- 调查员 ---------- */
+function newInv(){return{name:'',player:'',occupation:'',era:'1920s',age:'',sex:'',home:'',birthplace:'',chars:{STR:50,CON:50,SIZ:50,DEX:50,APP:50,INT:50,POW:50,EDU:50},luck:50,hp:10,hpMax:10,mp:10,mpMax:10,san:50,sanDay:0,flags:{},skills:{},custom:[],weapons:[{id:uid(),name:'徒手格斗',skill:'斗殴',pct:25,dmg:'1D3+DB',range:'接触',imp:'×',rof:'1',ammo:'',mal:'',note:''}],bg:{},gear:[],assetList:[],story:'',created:Date.now()}}
+function exampleInv(){const v=newInv();Object.assign(v,{name:'埃莉诺·格雷（示例）',player:'示例玩家',occupation:'记者',age:28,sex:'女',home:'阿卡姆',birthplace:'波士顿',
+  chars:{STR:45,CON:60,SIZ:50,DEX:70,APP:65,INT:80,POW:60,EDU:75},luck:55,hp:11,hpMax:11,mp:12,mpMax:12,san:57,
+  skills:{spot:{o:40,job:true},library:{o:40,job:true},psychology:{o:40,job:true},persuade:{o:45,job:true},history:{o:30,job:true},art:{o:45,job:true,spec:'摄影'},ownlang:{job:true},credit:{o:30,job:true},fasttalk:{i:40},listen:{i:20},handgun:{i:15},stealth:{i:15,m:true}},
+  weapons:[{id:uid(),name:'徒手格斗',skill:'斗殴',pct:25,dmg:'1D3+DB',range:'接触',imp:'×',rof:'1'},{id:uid(),name:'.32 左轮手枪',skill:'手枪',pct:35,dmg:'1D8',range:'15码',imp:'√',rof:'1(3)',ammo:'6',mal:'100'}],
+  bg:{belief:{t:'真相必须见报。'},people:{t:'三年前失踪的弟弟托马斯。',k:true}},
+  gear:[{name:'记者证',qty:1},{name:'柯达相机',qty:1,note:'挂在脖子上'},{name:'胶卷',qty:3},{name:'速记本',qty:1},{name:'手电筒',qty:1}],cash:'$12',story:'《阿卡姆广告人报》的调查记者。弟弟三年前在密斯卡托尼克河谷失踪，至今没有下落。'});return v}
+function invList(){return Object.entries(store.data.investigators).map(([id,v])=>({id,v})).sort((a,b)=>n(a.v.created)-n(b.v.created))}
+function cur(){return state.sel&&store.data.investigators[state.sel]?store.data.investigators[state.sel]:null}
+function skBase(v,k){const b=SK[k].base;const c=v.chars||{};return b==='dex'?Math.floor(n(c.DEX)/2):b==='edu'?n(c.EDU):b}
+function skVal(v,k){const s=v.skills&&v.skills[k];if(!s)return skBase(v,k);if(typeof s.v==='number'&&s.o==null&&s.i==null&&s.g==null)return s.v;return skBase(v,k)+n(s.o)+n(s.i)+n(s.g)}
+function derived(v){
+  const c=v.chars||{},S=n(c.STR),Z=n(c.SIZ),D=n(c.DEX),t=S+Z;
+  let db='0',build=0;
+  if(t<65){db='-2';build=-2}else if(t<85){db='-1';build=-1}else if(t<125){db='0';build=0}else if(t<165){db='1D4';build=1}else if(t<205){db='1D6';build=2}else{const k=Math.floor((t-205)/80)+2;db=k+'D6';build=k+1}
+  let mov=(D<Z&&S<Z)?7:(S>Z&&D>Z)?9:8;const age=n(v.age);if(age>=40)mov-=Math.min(5,Math.floor(age/10)-3);
+  return{db,build,mov:Math.max(1,mov),sanMax:99-skVal(v,'mythos'),hp:Math.floor((n(c.CON)+Z)/10),mp:Math.floor(n(c.POW)/5)};
+}
+const pct=(a,b)=>b>0?Math.max(0,Math.min(100,Math.round(a/b*100))):0;
+
+/* ---------- 渲染 ---------- */
+function b(col,id,f,more){return `id="f-${col}-${esc(id)}-${esc(f.replace(/\./g,'-'))}" data-col="${col}" data-id="${esc(id)}" data-f="${esc(f)}"${more?' '+more:''}`}
+const FL={on:false,pos:null};
+try{const f=localStorage.getItem('coc-keeper-float');FL.on=f?f==='1':matchMedia('(min-width:1040px)').matches}catch(e){FL.on=matchMedia('(min-width:1040px)').matches}
+function applyFloat(){const t=$('#tray');document.body.classList.toggle('float-on',FL.on);if(FL.on&&state.tab!=='dice'&&FL.pos){const x=Math.max(0,Math.min(FL.pos.x,innerWidth-80)),y=Math.max(0,Math.min(FL.pos.y,innerHeight-40));t.style.left=x+'px';t.style.top=y+'px';t.style.right='auto';t.style.bottom='auto'}else{t.style.left=t.style.top=t.style.right=t.style.bottom=''}}
+function setFloat(v){FL.on=v;try{localStorage.setItem('coc-keeper-float',v?'1':'0')}catch(e){}applyFloat()}
+let renderWanted=false,pointerDown=false;
+function fieldFocused(){const a=document.activeElement;return a&&$('#main').contains(a)&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)}
+function requestRender(){if(fieldFocused()||pointerDown){renderWanted=true;return}renderWanted=false;render()}
+addEventListener('pointerdown',()=>{pointerDown=true},true);
+addEventListener('pointerup',()=>{pointerDown=false;if(renderWanted)setTimeout(()=>{if(renderWanted)requestRender()},80)},true);
+addEventListener('pointercancel',()=>{pointerDown=false},true);
+addEventListener('focusout',()=>{if(renderWanted)setTimeout(()=>{if(renderWanted)requestRender()},80)});
+
+function render(){
+  document.body.dataset.tab=state.tab;applyFloat();
+  $$('nav.tabs a').forEach(a=>{if(a.getAttribute('href')==='#'+state.tab)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});
+  const list=invList();if(!cur())state.sel=list.length?list[0].id:null;
+  const m=$('#main');
+  const view=state.tab==='dice'?'sheets':state.tab;
+  m.innerHTML=view==='rules'?viewRules():view==='wiki'?viewWiki():view==='journal'?viewJournal():view==='links'?viewLinks():viewSheets();
+  if(view==='rules')filterRef();
+  if(view==='wiki')renderWiki();
+  if(view==='journal')filterIntel();
+  if(view==='sheets')filterSkills();
+  acHide();
+  renderTrayWho();
+}
+function renderTrayWho(){
+  const v=cur();
+  const sel=$('#sanWho'),list=invList();
+  $('#whoSel').innerHTML=list.length?list.map(o=>`<option value="${esc(o.id)}"${o.id===state.sel?' selected':''}>${esc(o.v.name||'未命名')}</option>`).join(''):'<option value="">还没有调查员</option>';
+  renderFate();
+  sel.innerHTML=list.length?list.map(o=>`<option value="${esc(o.id)}"${o.id===state.sel?' selected':''}>${esc(o.v.name||'未命名')}（SAN ${n(o.v.san)}）</option>`).join(''):'<option value="">还没有调查员</option>';
+}
+function rosterHTML(){
+  return invList().map(({id,v})=>{const d=derived(v),fl=v.flags||{};
+    return `<button type="button" class="rc" data-act="sel" data-id="${esc(id)}" aria-pressed="${id===state.sel}">
+      <span class="nm">${esc(v.name||'未命名调查员')}</span><span class="oc">${esc(v.occupation||'职业未填')}${v.player?' · '+esc(v.player):''}</span>
+      <span class="mini"><span>HP</span><span class="bar hp"><i style="width:${pct(n(v.hp),n(v.hpMax))}%"></i></span><span>${n(v.hp)}/${n(v.hpMax)}</span>
+      <span>SAN</span><span class="bar san"><i style="width:${pct(n(v.san),99)}%"></i></span><span>${n(v.san)}</span>
+      <span>MP</span><span class="bar mp"><i style="width:${pct(n(v.mp),n(v.mpMax))}%"></i></span><span>${n(v.mp)}/${n(v.mpMax)}</span>
+      <span>幸运</span><span class="bar luck"><i style="width:${pct(n(v.luck),99)}%"></i></span><span>${n(v.luck)}</span></span>
+      <span>${FLAGS.filter(f=>fl[f[0]]).map(f=>`<span class="pill on ${f[2]||''}">${f[1]}</span>`).join(' ')}</span></button>`}).join('');
+}
+function vitalsHTML(id,v){
+  const d=derived(v);
+  const one=(k,lab,max,maxField,cls,extra)=>`<div class="vital"><span class="label">${lab}${extra||''}</span><div class="vrow">
+    <button type="button" class="step" data-act="vital" data-k="${k}" data-d="-1" aria-label="${lab} 减 1">−</button>
+    <input type="number" ${b('investigators',id,k,'data-num')} value="${esc(v[k]??'')}" aria-label="${lab} 当前值">
+    <span class="muted">/</span>${maxField?`<input type="number" class="vmax" ${b('investigators',id,maxField,'data-num')} value="${esc(v[maxField]??'')}" aria-label="${lab} 上限">`:`<span class="num muted">${max}</span>`}
+    <button type="button" class="step" data-act="vital" data-k="${k}" data-d="1" aria-label="${lab} 加 1">+</button></div>
+    <div class="bar ${cls}"><i data-bar="${k}" style="width:${pct(n(v[k]),max)}%"></i></div></div>`;
+  return one('hp','生命 HP',n(v.hpMax),'hpMax','hp',` <span class="num" id="majorAt">· 重伤线 ${Math.ceil(n(v.hpMax)/2)}</span>`)+one('san','理智 SAN',d.sanMax,null,'san')+one('mp','魔法 MP',n(v.mpMax),'mpMax','mp')+one('luck','幸运',99,null,'luck');
+}
+function sanDayHTML(v){const start=n(v.san)+n(v.sanDay),line=Math.floor(start/5);const hit=line>0&&n(v.sanDay)>=line;return `今日已损失理智 <b class="num">${n(v.sanDay)}</b>，达到 <b class="num">${line}</b> 即不定性疯狂${hit?' <span class="pill on warn">已达到</span>':''}`}
+function derivedHTML(v){const d=derived(v);return `<span>移动 <b>${d.mov}</b></span><span>伤害加值 <b>${d.db==='0'?'无':(/^-/.test(d.db)?d.db:'+'+d.db)}</b></span><span>体格 <b>${d.build}</b></span><span>闪避 <b>${skVal(v,'dodge')}</b></span><span>理智上限 <b>${d.sanMax}</b></span><span class="muted">按属性应为 HP ${d.hp} · MP ${d.mp}</span>`}
+function normInv(v){
+  v.skills=v.skills||{};
+  for(const k of Object.keys(v.skills)){const s=v.skills[k];if(!SK[k]||!s)continue;if(typeof s.v==='number'){if(s.o==null&&s.i==null&&s.g==null){const o=s.v-skBase(v,k);if(o>0)s.o=o}delete s.v}}
+  (v.custom||[]).forEach(c=>{if(c.base==null){c.base=n(c.v);delete c.v}});
+  v.bg=v.bg||{};
+  if(typeof v.items==='string'){if(v.items.trim()&&!v.gear)v.gear=v.items.split(/[、，,;；\n]+/).map(x=>x.trim()).filter(Boolean).map(x=>({name:x,qty:1}));delete v.items}
+  if(typeof v.assets==='string'){if(v.assets.trim()&&!v.assetList)v.assetList=v.assets.split(/\n+/).map(x=>x.trim()).filter(Boolean).map(x=>({name:x}));delete v.assets}
+}
+function cuVal(c){return n(c.base)+n(c.o)+n(c.i)+n(c.g)}
+function occOf(v){const nm=(v.occupation||'').trim();return nm?WIKI.find(x=>x.t==='职业'&&x.n===nm):null}
+function occPts(v,pt){let sum=0;for(const term of String(pt||'教育×4').split(/[＋+]/)){const m=term.trim().match(/^(.+?)[×x*](\d+)$/);if(!m)continue;sum+=Math.max(...m[1].split('或').map(a=>n(v.chars?.[ATTR[a.trim()]])))*Number(m[2])}return sum}
+function budget(v){let o=0,i=0;for(const k of Object.keys(v.skills||{})){if(!SK[k])continue;o+=n(v.skills[k].o);i+=n(v.skills[k].i)}(v.custom||[]).forEach(c=>{o+=n(c.o);i+=n(c.i)});const oc=occOf(v);return{o,i,ot:occPts(v,oc&&oc.pt),it:n(v.chars?.INT)*2,known:!!oc}}
+function budgetHTML(v){const bd=budget(v);const part=(lab,u,t)=>`<span>${lab} <b class="num ${u>t?'over':''}">${u}</b><span class="num muted"> / ${t}</span>${u>t?' <span class="pill on">超出 '+(u-t)+'</span>':u<t?' <span class="muted small">剩 '+(t-u)+'</span>':''}</span>`;return part('职业点数',bd.o,bd.ot)+(bd.known?'':'<span class="muted small">（按教育×4 计）</span>')+part('兴趣点数',bd.i,bd.it)}
+function occHTML(v){const oc=occOf(v);if(!WIKI.length)return '<span class="muted small">正在载入职业表…</span>';if(!oc)return '<span class="muted small">职业点数按 教育×4 计算；兴趣点数为 智力×2。</span>';
+  return `<div class="occ"><span><span class="label">信用评级</span> <b class="num">${esc(oc.cr||'—')}</b></span><span><span class="label">职业点数</span> ${esc(oc.pt)} = <b class="num">${occPts(v,oc.pt)}</b></span><span><span class="label">兴趣点数</span> 智力×2 = <b class="num">${n(v.chars?.INT)*2}</b></span></div><p class="small"><span class="label">本职技能</span> ${esc(oc.sk||'')}</p>${oc.ct?`<p class="small"><span class="label">关系人</span> ${esc(oc.ct)}</p>`:''}<div class="row"><button type="button" class="btn sm" data-act="markJob">在技能表里标出本职技能</button></div>`}
+function wealth(v){const cr=skVal(v,'credit'),tb=WEALTH[v.era==='现代'?'现代':'1920s'];const r=tb.find(x=>cr>=x[0]&&cr<=x[1])||tb[0];const f=x=>typeof x==='number'?'$'+(cr*x).toLocaleString('en-US'):/^[\d.]+$/.test(x)?'$'+Number(x).toLocaleString('en-US'):x;return{cr,level:r[2],cash:f(r[3]),assets:f(r[4]),spend:f(r[5])}}
+function assetsHTML(v){const w=wealth(v);return `<span><span class="label">信用评级</span> <b class="num">${w.cr}</b></span><span><span class="label">生活水平</span> <b>${w.level}</b></span><span><span class="label">现金</span> <b class="num">${w.cash}</b></span><span><span class="label">其他资产</span> <b class="num">${w.assets}</b></span><span><span class="label">消费水平</span> <b class="num">${w.spend}</b></span>`}
+function wpnPct(v,sk){if(WSK[sk])return skVal(v,WSK[sk]);const c=(v.custom||[]).find(c=>c.name&&sk&&c.name.includes(sk));return c?cuVal(c):''}
+function rowsHTML(id,v,key,cols,addLabel){const arr=v[key]||[];
+  return `<div class="rows">${arr.map((r,i)=>`<div class="rw" style="grid-template-columns:${cols.map(c=>'minmax(0,'+c[2]+'fr)').join(' ')} auto">${cols.map(c=>`<input type="text" ${b('investigators',id,key+'.'+i+'.'+c[0])} value="${esc(r[c[0]])}" placeholder="${c[1]}" aria-label="${c[1]}">`).join('')}<button type="button" class="btn sm ghost" data-act="delRow" data-key="${key}" data-i="${i}" aria-label="删除这一行">×</button></div>`).join('')}</div><div class="row"><button type="button" class="btn sm" data-act="addRow" data-key="${key}">＋ ${addLabel}</button></div>`}
+function skillRow(id,v,k){const s=SK[k],sv=v.skills[k]||{},has=n(sv.o)+n(sv.i)+n(sv.g)>0,base=skBase(v,k),lock=k==='mythos';
+  const numIn=(f,lab)=>`<input type="number" ${b('investigators',id,'skills.'+k+'.'+f,'data-num')} value="${esc(sv[f]??'')}" aria-label="${s.cn} ${lab}">`;
+  return `<div class="sk${has?' has':''}" data-k="${k}" data-name="${esc(s.cn+' '+s.en.toLowerCase()+' '+(sv.spec||''))}"><input type="checkbox" ${b('investigators',id,'skills.'+k+'.m')}${sv.m?' checked':''} title="成长标记" aria-label="${s.cn} 成长标记"><button type="button" class="job${sv.job?' on':''}" data-act="toggleJob" data-k="${k}" aria-pressed="${!!sv.job}" title="本职技能" aria-label="${s.cn} 本职技能">★</button><span class="skn" title="${esc(s.desc)}"><span class="skt">${s.cn}</span>${SPEC[k]?`<input type="text" class="spec" ${b('investigators',id,'skills.'+k+'.spec')} value="${esc(sv.spec)}" placeholder="${SPEC[k]}" aria-label="${s.cn} 专攻">`:''}<small>${base}</small></span>${lock?'<span class="muted num" style="text-align:center">—</span><span class="muted num" style="text-align:center">—</span>':numIn('o','职业点')+numIn('i','兴趣点')}${numIn('g','成长')}<span class="tot"><b>${skVal(v,k)}</b> ${hf(skVal(v,k))}</span><button type="button" class="btn sm" data-act="rollSkill" data-k="${k}">掷</button></div>`}
+function viewSheets(){
+  const list=invList();
+  const tools=`<div class="row"><button class="btn pri" data-act="newInv">＋ 新建调查员</button><button class="btn" data-act="toggleImp">粘贴导入</button>${list.length?'':'<button class="btn" data-act="example">载入示例调查员</button>'}</div>
+  ${state.ui.imp?`<div class="card"><label class="label" for="impText">把导出的人物卡 JSON 粘贴到这里</label><textarea id="impText" rows="4"></textarea><div class="row"><button class="btn pri" data-act="doImp">导入</button><span id="impMsg" class="small muted"></span></div></div>`:''}`;
+  if(!list.length)return `<div class="empty"><h2>还没有调查员</h2><p>新建一张空白人物卡，或先载入示例看看效果。</p></div>${tools}`;
+  const id=state.sel,v=cur(),fl=v.flags||{};normInv(v);
+  const pane=PANES.some(p=>p[0]===state.ui.pane)?state.ui.pane:'main';
+  const f=(k,lab,type,more)=>`<label class="field"><span class="label">${lab}</span><input type="${type||'text'}" ${b('investigators',id,k,(type==='number'?'data-num ':'')+(more||''))} value="${esc(v[k]??'')}"></label>`;
+  const head=`<section class="roster" id="roster">${rosterHTML()}</section>${tools}
+  <section class="card sheethead">
+    <header><h2>${esc(v.name||'未命名调查员')}</h2><span class="muted small" id="headOcc">${esc(v.occupation||'')}</span><span class="sp"></span><button class="btn sm" data-act="randChars">随机属性</button><button class="btn sm" data-act="exportInv">复制人物卡</button><button class="btn sm danger" data-act="delInv">删除</button></header>
+    ${state.ui.exp?`<div><label class="label" for="expText">复制没成功，请手动全选复制下面的内容</label><textarea id="expText" rows="3" readonly>${esc(state.ui.exp)}</textarea></div>`:''}
+    <div class="vitals" id="vitals">${vitalsHTML(id,v)}</div>
+    <div class="row small"><span id="sanDay">${sanDayHTML(v)}</span><button type="button" class="btn sm" data-act="newDay">新的一天</button><span class="sp grow"></span>${FLAGS.map(x=>`<button type="button" class="pill ${fl[x[0]]?'on':''} ${x[2]||''}" data-act="flag" data-k="${x[0]}" aria-pressed="${!!fl[x[0]]}">${x[1]}</button>`).join('')}</div>
+    <div class="panes" role="tablist">${PANES.map(p=>`<button type="button" role="tab" aria-selected="${p[0]===pane}" data-act="pane" data-p="${p[0]}">${p[1]}</button>`).join('')}</div>
+  </section>`;
+  let body='';
+  if(pane==='main'){
+    const chars=CHARS.map(([k,cn])=>`<div class="ch"><span class="cl">${cn} <small>${k}</small></span><button type="button" class="btn sm" data-act="rollChar" data-k="${k}">掷</button><input type="number" ${b('investigators',id,'chars.'+k,'data-num')} value="${esc(v.chars?.[k]??'')}" aria-label="${cn}"><span class="hf">${hf(n(v.chars?.[k]))}</span></div>`).join('');
+    body=`<section class="card"><header><h3>调查员信息</h3></header>
+      <div class="fields">${f('name','姓名')}${f('player','玩家')}${f('occupation','职业','text','list="occList" autocomplete="off"')}<label class="field"><span class="label">时代</span><select ${b('investigators',id,'era')}><option${v.era==='现代'?'':' selected'}>1920s</option><option${v.era==='现代'?' selected':''}>现代</option></select></label>${f('age','年龄','number')}${f('sex','性别')}${f('home','住地')}${f('birthplace','故乡')}</div>
+      <div id="occInfo" class="occbox">${occHTML(v)}</div></section>
+    <section class="card"><header><h3>属性</h3><span class="small muted">每格下方是 半值/五分之一值；智力检定即灵感，教育检定即知识</span><span class="sp"></span><button class="btn sm" data-act="recalc">按属性重算 HP / MP</button></header>
+      <div class="chars">${chars}</div><div class="derived" id="derived">${derivedHTML(v)}</div></section>`;
+  }else if(pane==='skills'){
+    const custom=(v.custom||[]).map((c,i)=>`<div class="sk has" data-custom="${i}" data-name="${esc((c.name||'').toLowerCase())}"><input type="checkbox" ${b('investigators',id,'custom.'+i+'.m')}${c.m?' checked':''} title="成长标记" aria-label="成长标记"><button type="button" class="job${c.job?' on':''}" data-act="toggleJobC" data-i="${i}" aria-pressed="${!!c.job}" title="本职技能" aria-label="本职技能">★</button><span class="skn"><input type="text" class="cname" ${b('investigators',id,'custom.'+i+'.name')} value="${esc(c.name)}" placeholder="技能名" aria-label="自定义技能名"><input type="number" class="cbase" ${b('investigators',id,'custom.'+i+'.base','data-num')} value="${esc(c.base??'')}" placeholder="初始" title="初始值" aria-label="初始值"></span><input type="number" ${b('investigators',id,'custom.'+i+'.o','data-num')} value="${esc(c.o??'')}" aria-label="职业点"><input type="number" ${b('investigators',id,'custom.'+i+'.i','data-num')} value="${esc(c.i??'')}" aria-label="兴趣点"><input type="number" ${b('investigators',id,'custom.'+i+'.g','data-num')} value="${esc(c.g??'')}" aria-label="成长"><span class="tot"><b>${cuVal(c)}</b> ${hf(cuVal(c))}</span><span class="row" style="gap:2px;flex-wrap:nowrap"><button type="button" class="btn sm" data-act="rollCustom" data-i="${i}">掷</button><button type="button" class="btn sm ghost" data-act="delCustom" data-i="${i}" aria-label="删除这项技能">×</button></span></div>`).join('');
+    body=`<section class="card"><header><h3>技能</h3><span class="sp"></span><button class="btn sm" data-act="growth">幕间成长检定</button></header>
+      <div class="budget" id="budget">${budgetHTML(v)}</div>
+      <div class="row"><input class="grow" type="search" id="skq" placeholder="筛选技能，例如 侦查 / spot" value="${esc(state.ui.skq)}" aria-label="筛选技能"><label class="row small" for="skOnly" style="gap:4px"><input type="checkbox" id="skOnly"${state.ui.skOnly?' checked':''}>只看加过点的</label></div>
+      <p class="small muted">每行依次是：成长标记、★本职、技能名与初始值、职业点、兴趣点、成长、成功率（普通 半值/五分之一）。</p>
+      <div class="skills" id="skills">${SKILLS.map(s=>skillRow(id,v,s[0])).join('')}${custom}</div>
+      <div class="row"><button class="btn sm" data-act="addCustom">＋ 自定义技能（更多专攻、格斗或射击分支等）</button></div></section>`;
+  }else if(pane==='combat'){
+    const wf=(i,k,ph,cls,num)=>`<label class="field ${cls||''}"><span class="label">${ph}</span><input type="${num?'number':'text'}" ${b('investigators',id,'weapons.'+i+'.'+k,num?'data-num':'')} value="${esc((v.weapons[i]||{})[k]??'')}"></label>`;
+    const weapons=(v.weapons||[]).map((w,i)=>`<div class="wpn">${wf(i,'name','武器','w2')}${wf(i,'skill','使用技能')}${wf(i,'pct','成功率','',1)}${wf(i,'dmg','伤害')}${wf(i,'range','基础射程')}${wf(i,'imp','贯穿')}${wf(i,'rof','每轮次数')}${wf(i,'ammo','装弹量')}${wf(i,'mal','故障值')}${wf(i,'note','备注','w2')}<span class="row wbtn"><span class="num muted small">${hf(n(w.pct))}</span><button type="button" class="btn sm" data-act="rollHit" data-i="${i}">命中</button><button type="button" class="btn sm" data-act="rollDmg" data-i="${i}">伤害</button><button type="button" class="btn sm ghost" data-act="delWeapon" data-i="${i}" aria-label="删除这件武器">×</button></span></div>`).join('');
+    body=`<section class="card"><header><h3>战斗数值</h3></header><div class="derived" id="derived">${derivedHTML(v)}</div>
+      <div class="fields">${f('armor','护甲值','number')}${f('armorNote','护甲类型与覆盖部位')}</div></section>
+    <section class="card"><header><h3>武器</h3><span class="small muted">伤害里写 DB 会自动代入伤害加值；出目达到故障值会提示</span></header>
+      <div class="wtable">${weapons}</div>
+      <div class="row"><button class="btn sm" data-act="addWeapon">＋ 空白武器</button></div></section>`;
+  }else if(pane==='gear'){
+    const gear=(v.gear||[]).map((g,i)=>`<div class="grow-row"><span class="qty"><button type="button" class="step" data-act="qty" data-i="${i}" data-d="-1" aria-label="数量减 1">−</button><input type="number" ${b('investigators',id,'gear.'+i+'.qty','data-num')} value="${esc(g.qty??'')}" aria-label="数量"><button type="button" class="step" data-act="qty" data-i="${i}" data-d="1" aria-label="数量加 1">+</button></span><input type="text" ${b('investigators',id,'gear.'+i+'.name')} value="${esc(g.name)}" placeholder="物品名称" aria-label="物品名称"><input type="text" ${b('investigators',id,'gear.'+i+'.val')} value="${esc(g.val)}" placeholder="价值" aria-label="价值"><input type="text" ${b('investigators',id,'gear.'+i+'.note')} value="${esc(g.note)}" placeholder="用途、备注" aria-label="用途和备注"><button type="button" class="btn sm ghost" data-act="delRow" data-key="gear" data-i="${i}" aria-label="删除这件物品">×</button></div>`).join('');
+    body=`<section class="card"><header><h3>资产</h3><span class="small muted">由信用评级和时代算出，信用评级在「技能」里加点</span></header>
+      <div class="derived" id="assets">${assetsHTML(v)}</div>
+      <div class="fields">${f('cash','当前现金')}</div>
+      <span class="label">其他资产（交通工具、住所、奢侈品、股票等）</span>
+      ${rowsHTML(id,v,'assetList',[['name','资产名称',1.5],['val','价值',1],['note','备注',2]],'添加资产')}</section>
+    <section class="card"><header><h3>随身物品</h3><span class="small muted" id="gearCount">共 ${(v.gear||[]).length} 项</span></header>
+      <div class="rows">${gear||'<p class="small muted">还没有物品。点下面的按钮添加，数量可以随时加减，减到 0 的物品会留在列表里方便补充。</p>'}</div>
+      <div class="row"><button type="button" class="btn sm pri" data-act="addRow" data-key="gear">＋ 添加物品</button></div></section>`;
+  }else if(pane==='bg'){
+    body=`<section class="card"><header><h3>背景故事</h3><span class="small muted">勾选的一项是关键连接</span></header>
+      ${BG.map(([k,lab])=>`<div class="bgrow"><label class="field grow"><span class="label">${lab}</span><textarea ${b('investigators',id,'bg.'+k+'.t')} rows="2">${esc(v.bg[k]?.t)}</textarea></label><label class="row small" style="gap:4px" for="f-investigators-${esc(id)}-bg-${k}-k"><input type="checkbox" ${b('investigators',id,'bg.'+k+'.k')}${v.bg[k]?.k?' checked':''}>关键</label></div>`).join('')}
+      <label class="field"><span class="label">个人经历</span><textarea ${b('investigators',id,'story')} rows="5">${esc(v.story)}</textarea></label></section>`;
+  }else{
+    body=`<section class="card"><header><h3>调查员经历</h3></header>${rowsHTML(id,v,'history',[['mod','经历的模组',1],['chg','人物变化，例如 SAN-6，侦查+2',2]],'添加经历')}</section>
+    <section class="card"><header><h3>神话接触</h3></header>${rowsHTML(id,v,'mythosLog',[['what','遇到了',1],['res','获得的结果',2],['note','备注',1.5]],'添加接触')}</section>
+    <section class="card"><header><h3>法术</h3></header>${rowsHTML(id,v,'spells',[['name','法术名称',1],['cost','使用代价',1],['fx','作用',2.5]],'添加法术')}</section>
+    <section class="card"><header><h3>调查员伙伴</h3></header>${rowsHTML(id,v,'pals',[['name','姓名',1],['player','玩家',1],['note','关系与注释',2.5]],'添加伙伴')}</section>`;
+  }
+  return head+body;
+}
+function gearInfo(x,era){
+  const pick=p=>{if(!p)return '';const parts=String(p).split('/');let r=parts.length>1?(era==='现代'?parts[1]:parts[0]):parts[0];r=r.trim();return /^[—\-]*$|N\/A/i.test(r)?'':'$'+r};
+  if(x.t==='物价')return{name:x.n,val:x.price?'$'+x.price:'',note:(x.cat||'')+(x.era?'（'+x.era+'）':'')};
+  if(x.t==='武器')return{name:x.n,val:pick(x.price),note:'武器：'+[x.sk,x.dmg&&'伤害 '+x.dmg,x.rng&&x.rng!=='——'&&'射程 '+x.rng].filter(Boolean).join('，')};
+  if(x.t==='防具')return{name:x.n,val:pick(x.price),note:'防具：护甲 '+x.ar+(x.cov&&x.cov!=='——'?'，覆盖 '+x.cov:'')};
+  return{name:x.n,val:'',note:'载具：'+[x.sk,x.mov&&'移动力 '+x.mov,x.pax&&'乘客 '+x.pax].filter(Boolean).join('，')};
+}
+function gearMatches(v,qs){
+  const q=String(qs||'').trim().toLowerCase().split(/\s+/).filter(Boolean);if(!q.length)return [];
+  const era=v.era==='现代'?'现代':'1920s';
+  return WIKI.map((x,i)=>({x,i})).filter(o=>['物价','武器','防具','载具'].includes(o.x.t)&&q.every(w=>o.x.n.toLowerCase().includes(w)))
+    .sort((a,b)=>((b.x.era||'').includes(era)?1:0)-((a.x.era||'').includes(era)?1:0)).slice(0,12);
+}
+const AC={el:null,items:[]};
+function acHide(){const p=$('#acPop');p.hidden=true;AC.el=null}
+function acShow(el){
+  const v=cur();if(!v||!WIKI.length){acHide();return}
+  const era=v.era==='现代'?'现代':'1920s',p=$('#acPop'),isW=el.dataset.f.startsWith('weapons.');
+  let ms;
+  if(isW){const q=el.value.trim().toLowerCase().split(/\s+/).filter(Boolean);ms=q.length?WIKI.filter(x=>x.t==='武器'&&x.n!==el.value&&q.every(w=>x.n.toLowerCase().includes(w))).sort((a,b)=>((b.era||'').includes(era)?1:0)-((a.era||'').includes(era)?1:0)).slice(0,12).map(x=>({x})):[]}
+  else ms=gearMatches(v,el.value).filter(o=>o.x.n!==el.value);
+  if(!ms.length){acHide();return}
+  AC.el=el;AC.items=ms.map(o=>isW?{name:o.x.n,val:o.x.dmg||'',note:[o.x.sk,o.x.rng&&o.x.rng!=='——'&&'射程 '+o.x.rng,o.x.cat].filter(Boolean).join('，'),w:o.x}:gearInfo(o.x,era));
+  p.innerHTML=AC.items.map((g,i)=>`<button type="button" data-ac="${i}"><b>${esc(g.name)}</b><span class="num">${esc(g.val||'—')}</span><span class="small muted">${esc(g.note)}</span></button>`).join('');
+  const r=el.getBoundingClientRect();p.style.left=(r.left+scrollX)+'px';p.style.top=(r.bottom+scrollY+2)+'px';p.style.width=Math.max(r.width,Math.min(560,innerWidth-r.left-16))+'px';p.hidden=false;
+}
+function acPick(i){
+  const el=AC.el,g=AC.items[i],v=cur();if(!el||!g||!v)return;
+  const mw=el.dataset.f.match(/^weapons\.(\d+)\.name$/);
+  if(mw){const w=v.weapons[Number(mw[1])],x=g.w;if(!w||!x)return;const pc=wpnPct(v,x.sk);Object.assign(w,{name:x.n,skill:x.sk||'',dmg:x.dmg||'',range:x.rng||'',imp:x.imp||'',rof:x.rof||'',ammo:x.ammo||'',mal:x.mal||''});if(pc!=='')w.pct=pc;save('investigators',state.sel);acHide();render();const f=$('#main [data-f="weapons.'+mw[1]+'.name"]');if(f)f.focus();return}
+  const m=el.dataset.f.match(/^(gear|assetList)\.(\d+)\.name$/);if(!m)return;
+  const row=v[m[1]][Number(m[2])];if(!row)return;
+  row.name=g.name;row.val=g.val;row.note=g.note;save('investigators',state.sel);
+  for(const k of ['name','val','note']){const x=$('#main [data-f="'+m[1]+'.'+m[2]+'.'+k+'"]');if(x)x.value=row[k]||''}
+  acHide();
+}
+function filterSkills(){
+  const q=state.ui.skq.trim().toLowerCase();
+  $$('#skills .sk').forEach(el=>{const okq=!q||el.dataset.name.includes(q);const okh=!state.ui.skOnly||el.classList.contains('has');el.hidden=!(okq&&okh)});
+}
+function afterInvEdit(el){
+  const v=cur();if(!v)return;
+  const set=(sel,html)=>{const x=$(sel);if(x)x.innerHTML=html};
+  set('#roster',rosterHTML());set('#derived',derivedHTML(v));set('#sanDay',sanDayHTML(v));set('#budget',budgetHTML(v));set('#assets',assetsHTML(v));
+  const fld=el&&el.dataset.f||'';
+  if(!el||fld==='occupation'||fld.startsWith('chars.')){set('#occInfo',occHTML(v))}
+  if(fld==='occupation'){const h=$('#headOcc');if(h)h.textContent=el.value}
+  const dv=derived(v),maxes={hp:n(v.hpMax),san:dv.sanMax,mp:n(v.mpMax),luck:99};
+  $$('[data-bar]').forEach(i=>{i.style.width=pct(n(v[i.dataset.bar]),maxes[i.dataset.bar])+'%'});
+  const ma=$('#majorAt');if(ma)ma.textContent='· 重伤线 '+Math.ceil(n(v.hpMax)/2);
+  const box=el&&el.closest('.ch');if(box)$('.hf',box).textContent=hf(n(el.value));
+  const row=el&&el.closest('.sk');
+  if(row&&el.type==='number'){const k=row.dataset.k;let tot,has;
+    if(k){const sv=v.skills[k]||{};tot=skVal(v,k);has=n(sv.o)+n(sv.i)+n(sv.g)>0}else{const c=v.custom[Number(row.dataset.custom)];tot=cuVal(c);has=true}
+    $('.tot',row).innerHTML='<b>'+tot+'</b> '+hf(tot);row.classList.toggle('has',has)}
+  renderTrayWho();
+}
+
+/* ---------- 百科 ---------- */
+const WCATS=['职业','技能','属性','武器','防具','载具','物价','法术','神话典籍','怪物','疯狂发作','恐惧症','躁狂症'];
+const WDESC={职业:'信用评级、技能点数、本职技能',技能:'用途、难度参考、孤注一掷',属性:'含义、数值参考、影响',武器:'伤害、射程、故障值、价格',防具:'护甲值、覆盖部位',载具:'移动力、体格、乘客',物价:'1920 年代与现代的物品价格',法术:'消耗、施法用时、效果摘要',神话典籍:'研读周数、理智损失、神话点数',怪物:'生命、护甲、理智损失、简介',疯狂发作:'即时症状与总结症状',恐惧症:'D100 恐惧症状表',躁狂症:'D100 躁狂症状表'};
+const OCC_SK=[['会计',/会计/],['人类学',/人类学/],['估价',/估价/],['考古学',/考古/],['技艺',/技艺|艺术/],['取悦',/取悦|魅惑/],['攀爬',/攀爬/],['计算机',/计算机/],['乔装',/乔装/],['闪避',/闪避/],['汽车驾驶',/汽车驾驶/],['电气维修',/电气维修/],['话术',/话术/],['格斗',/格斗/],['射击',/射击/],['急救',/急救/],['历史',/历史/],['恐吓',/恐吓/],['跳跃',/跳跃/],['外语',/外语|其他语言/],['母语',/母语/],['法律',/法律/],['图书馆',/图书馆/],['聆听',/聆听/],['锁匠',/锁匠/],['机械维修',/机械维修/],['医学',/医学/],['博物学',/自然|博物/],['导航',/导航|领航/],['神秘学',/神秘学/],['重型机械',/重型机械/],['说服',/说服/],['驾驶（飞机、船）',/(^|[^车])驾驶/],['精神分析',/精神分析/],['心理学',/心理学/],['骑术',/骑术|骑乘/],['科学',/科学/],['妙手',/妙手/],['侦查',/侦查|侦察/],['潜行',/潜行/],['生存',/生存/],['游泳',/游泳/],['投掷',/投掷/],['追踪',/追踪/]];
+const CRB=[['拮据 1–9',1,9],['标准 10–49',10,49],['小康 50–89',50,89],['富裕 90 以上',90,99]];
+const eraOf=x=>['1920s','现代'].filter(e=>(x.era||'').includes(e));
+const FACETS={
+  职业:[{k:'sk',lab:'本职技能包含',hint:'勾几项就要同时包含几项',all:true,vals:OCC_SK.map(x=>x[0]),get:x=>x._sk},{k:'attr',lab:'技能点用到的属性',vals:['只用教育','力量','敏捷','外貌','意志'],get:x=>x._attr},{k:'crb',lab:'信用评级能到',vals:CRB.map(x=>x[0]),get:x=>x._crb},{k:'src',lab:'来源',get:x=>[x.src||'规则书']}],
+  技能:[{k:'tag',lab:'分类',get:x=>x._tags}],
+  武器:[{k:'cat',lab:'武器类型',get:x=>[x.cat]},{k:'sk',lab:'使用技能',get:x=>[x.sk]},{k:'era',lab:'时代',vals:['1920s','现代'],get:eraOf},{k:'imp',lab:'贯穿',get:x=>[x.imp==='√'?'能贯穿':'不能贯穿']}],
+  防具:[{k:'cat',lab:'防具类型',get:x=>[x.cat]},{k:'era',lab:'时代',vals:['1920s','现代'],get:eraOf},{k:'prc',lab:'防利器穿刺',get:x=>[x.prc==='√'?'能防':x.prc==='×'?'不能防':'不确定']}],
+  载具:[{k:'cat',lab:'载具类型',get:x=>[x.cat]},{k:'sk',lab:'使用技能',get:x=>[x.sk]},{k:'era',lab:'时代',vals:['1920s','现代'],get:eraOf}],
+  物价:[{k:'era',lab:'时代',vals:['1920s','现代'],get:eraOf},{k:'cat',lab:'物品类型',get:x=>[x.cat]}],
+  法术:[{k:'kind',lab:'法术类型',get:x=>[x._kind]},{k:'cost',lab:'需要消耗',get:x=>x._cost},{k:'tm',lab:'施法用时',vals:['即时或 1 轮','几轮到几分钟','小时','天或更久'],get:x=>[x._tm]}],
+  神话典籍:[{k:'lang',lab:'所用文字',get:x=>[x.lang||'未注明']},{k:'wkb',lab:'精读所需时间',vals:['10 周以内','11–30 周','30 周以上'],get:x=>[x._wkb]},{k:'san',lab:'理智损失',get:x=>[x.san]}],
+  怪物:[{k:'cat',lab:'类别',get:x=>[x.cat]},{k:'phys',lab:'普通武器',get:x=>[x._phys]}],
+  疯狂发作:[{k:'cat',lab:'症状类型',get:x=>[x.cat]}]
+};
+function wikiPrep(){
+  WCATS.splice(0,WCATS.length,...WCATS.filter(c=>WIKI.some(x=>x.t===c)));
+  for(const x of WIKI){
+    if(x.t==='职业'){x._sk=OCC_SK.filter(o=>o[1].test(x.sk||'')).map(o=>o[0]);const pt=x.pt||'';x._attr=pt==='教育×4'?['只用教育']:['力量','敏捷','外貌','意志'].filter(a=>pt.includes(a));const m=String(x.cr||'').match(/(\d+)\D+(\d+)/);x._crb=m?CRB.filter(b=>Number(m[1])<=b[2]&&Number(m[2])>=b[1]).map(b=>b[0]):[]}
+    if(x.t==='法术'){x._kind=/联络术|通神术/.test(x.n)?'联络与通神':/召唤|束缚|请神|送神/.test(x.n)?'召唤与遣返':/附魔|开光|祝福|酿造|之尘|之粉|十字架/.test(x.n)?'附魔与制作':/时空|时光/.test(x.n)?'时空门':/僵尸|活尸|坟墓|灰色束缚|复活|灵魂/.test(x.n)?'死灵':'其他';x._cost=[['魔法值',/魔法值/],['POW',/POW/],['理智',/理智/],['生命',/生命/]].filter(c=>c[1].test(x.cost)).map(c=>c[0]);const tm=x.time||'';x._tm=/星期|天|日/.test(tm)?'天或更久':/小时/.test(tm)?'小时':/分钟|[2-9] 轮|D6\+4 轮|轮以上|轮后/.test(tm)?'几轮到几分钟':'即时或 1 轮'}
+    if(x.t==='神话典籍'){const w=Number(x.wk);x._wkb=w<=10?'10 周以内':w<=30?'11–30 周':'30 周以上'}
+    if(x.t==='怪物')x._phys=/免疫|无效/.test(x.ar)?'基本无效':/减半|大减|最低|难以|只有/.test(x.ar)?'效果打折':'正常有效';
+    if(x.t==='技能')x._tags=String(x.cat||'').split(' · ').map(s=>s.replace('（大类）','')).filter(Boolean);
+  }
+  for(const c of Object.keys(FACETS)){const recs=WIKI.filter(x=>x.t===c);for(const f of FACETS[c]){const cnt={};recs.forEach(x=>(f.get(x)||[]).forEach(v=>{if(v)cnt[v]=(cnt[v]||0)+1}));f.opts=(f.vals||Object.keys(cnt)).filter(v=>cnt[v]).map(v=>[v,cnt[v]])}}
+}
+function wikiFiltered(cat){
+  const q=state.ui.wq.trim().toLowerCase().split(/\s+/).filter(Boolean),sel=state.ui.wf[cat]||{},fs=FACETS[cat]||[];
+  return WIKI.filter(x=>x.t===cat&&q.every(w=>x._s.includes(w))&&fs.every(f=>{const want=sel[f.k];if(!want||!want.length)return true;const have=f.get(x)||[];return f.all?want.every(v=>have.includes(v)):want.some(v=>have.includes(v))}));
+}
+function wikiRows(cat,res,v){
+  const e=esc,d=x=>x&&x!=='——'?e(x):'<span class="muted">—</span>';
+  const tbl=(heads,rows)=>`<div class="scroll"><table class="wt"><thead><tr>${heads.map(h=>`<th${h[1]?' class="num"':''}>${h[0]}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
+  if(cat==='职业')return `<div class="wlist">${res.map(x=>`<article class="wk"><header><b>${e(x.n)}</b>${x.src?`<span class="pill">${e(x.src)}</span>`:''}<span class="num">信用 ${d(x.cr)}</span><span class="num muted">${e(x.pt)}</span><span class="sp"></span>${v?`<button class="btn sm" data-act="setOcc" data-n="${e(x.n)}">设为职业</button>`:''}</header><p class="small"><span class="label">本职技能</span> ${e(x.sk)}</p>${x.ct?`<p class="small muted"><span class="label">关系人</span> ${e(x.ct)}</p>`:''}</article>`).join('')}</div>`;
+  if(cat==='技能'||cat==='属性'){const line=(lab,val)=>val?`<p class="small"><span class="label">${lab}</span> ${e(val)}</p>`:'';
+    return `<div class="wlist">${res.map(x=>{const refs=x.ref?`<ul class="wref">${x.ref.map(r=>`<li>${e(r)}</li>`).join('')}</ul>`:'';return cat==='技能'?`<article class="wk"><header><b>${e(x.n)}</b>${x.base?`<span class="num">初始 ${e(x.base)}</span>`:''}<span class="sp"></span>${(x._tags||[]).map(t=>`<span class="pill">${e(t)}</span>`).join('')}</header><p class="small">${e(x.d)}</p><div class="wcols">${line('普通难度',x.norm)}${line('困难难度',x.hard)}${line('难度取决于',x.dep)}${line('孤注一掷',x.push)}</div>${refs}</article>`:`<article class="wk"><header><b>${e(x.n)}</b><span class="muted small">${e(x.en)}</span><span class="num">${e(x.roll)}</span></header><p class="small">${e(x.d)}</p>${refs}${line('影响',x.eff)}</article>`}).join('')}</div>`}
+  if(cat==='武器')return tbl([['武器'],['类型'],['技能'],['伤害'],['射程'],['贯穿'],['每轮'],['装弹'],['故障',1],['时代'],['价格 20s/现代 $'],['']],res.map(x=>`<tr><td><b>${e(x.n)}</b></td><td>${d(x.cat)}</td><td>${d(x.sk)}</td><td class="num">${d(x.dmg)}</td><td>${d(x.rng)}</td><td>${d(x.imp)}</td><td>${d(x.rof)}</td><td>${d(x.ammo)}</td><td class="num">${d(x.mal)}</td><td>${d(x.era)}</td><td class="num">${d(x.price)}</td><td>${v?`<button class="btn sm" data-act="addWpnWiki" data-n="${e(x.n)}">加入武器栏</button>`:''}</td></tr>`));
+  if(cat==='防具')return tbl([['防具'],['类型'],['护甲值',1],['移动惩罚',1],['覆盖部位'],['防穿刺'],['适用'],['时代'],['价格 20s/现代 $']],res.map(x=>`<tr><td><b>${e(x.n)}</b></td><td>${d(x.cat)}</td><td class="num">${d(x.ar)}</td><td class="num">${d(x.mov)}</td><td>${d(x.cov)}</td><td>${d(x.prc)}</td><td>${d(x.who)}</td><td>${d(x.era)}</td><td class="num">${d(x.price)}</td></tr>`));
+  if(cat==='载具')return tbl([['载具'],['类型'],['技能'],['移动力',1],['体格',1],['乘客护甲',1],['乘客'],['时代']],res.map(x=>`<tr><td><b>${e(x.n)}</b></td><td>${d(x.cat)}</td><td>${d(x.sk)}</td><td class="num">${d(x.mov)}</td><td class="num">${d(x.bld)}</td><td class="num">${d(x.ar)}</td><td>${d(x.pax)}</td><td>${d(x.era)}</td></tr>`));
+  if(cat==='物价')return tbl([['物品'],['类型'],['时代'],['价格 $',1]],res.map(x=>`<tr><td><b>${e(x.n)}</b></td><td>${d(x.cat)}</td><td>${d(x.era)}</td><td class="num">${d(x.price)}</td></tr>`));
+  if(cat==='法术')return tbl([['法术'],['消耗'],['施法用时'],['效果']],res.map(x=>`<tr><td><b>${e(x.n)}</b></td><td class="wrap">${d(x.cost)}</td><td>${d(x.time)}</td><td>${e(x.d)}</td></tr>`));
+  if(cat==='神话典籍')return tbl([['书名'],['文字'],['年代'],['作者'],['精读周数',1],['理智损失',1],['泛读',1],['精读',1],['神话等级',1]],res.map(x=>`<tr><td><b>${e(x.n)}</b></td><td>${d(x.lang)}</td><td>${d(x.yr)}</td><td>${d(x.au)}</td><td class="num">${d(x.wk)}</td><td class="num">${d(x.san)}</td><td class="num">${d(x.cmi)}</td><td class="num">${d(x.cmf)}</td><td class="num">${d(x.mr)}</td></tr>`));
+  if(cat==='怪物')return tbl([['名称'],['类别'],['生命',1],['伤害加值',1],['体格',1],['移动'],['护甲'],['理智损失',1],['格斗',1],['简介']],res.map(x=>`<tr><td><b>${e(x.n)}</b></td><td>${d(x.cat)}</td><td class="num">${d(x.hp)}</td><td class="num">${d(x.db)}</td><td class="num">${d(x.bld)}</td><td>${d(x.mov)}</td><td class="wrap">${d(x.ar)}</td><td class="num">${d(x.san)}</td><td class="num">${d(x.fight)}</td><td>${e(x.d)}</td></tr>`));
+  if(cat==='疯狂发作')return tbl([['类型'],['1D10',1],['症状'],['说明']],res.map(x=>`<tr><td>${d(x.cat)}</td><td class="num">${x.no}</td><td><b>${e(x.n)}</b></td><td>${e(x.d)}</td></tr>`));
+  return tbl([['D100',1],['名称'],['英文'],['释义']],res.map(x=>`<tr><td class="num">${x.no}</td><td><b>${e(x.n)}</b></td><td class="muted">${e(x.en)}</td><td>${e(x.d)}</td></tr>`));
+}
+function renderWiki(){
+  const box=$('#wikiRes');if(!box)return;
+  if(!WIKI.length){box.innerHTML=`<div class="empty">${WIKI_ERR?'百科数据没有载入成功，刷新页面再试。':'正在载入百科数据…'}</div>`;return}
+  const v=cur(),cat=state.ui.wcat,q=state.ui.wq.trim(),cnt=$('#wikiCount');
+  if(!cat){
+    if(!q){cnt.textContent='选一个分类，或直接搜索';box.innerHTML=`<div class="wtiles">${WCATS.map(c=>`<button class="wtile" data-act="wcat" data-c="${c}"><b>${c}</b><span class="num">${WIKI.filter(x=>x.t===c).length}</span><span class="small muted">${WDESC[c]}</span></button>`).join('')}</div>`;return}
+    const parts=WCATS.map(c=>[c,wikiFiltered(c)]).filter(p=>p[1].length);
+    cnt.textContent='共 '+parts.reduce((a,p)=>a+p[1].length,0)+' 条，分布在 '+parts.length+' 个分类';
+    box.innerHTML=parts.length?parts.map(([c,res])=>`<section class="card"><header><h3>${c}</h3><span class="small muted">${res.length} 条</span><span class="sp"></span>${res.length>5?`<button class="btn sm" data-act="wcat" data-c="${c}" data-keepq="1">看这个分类的全部结果</button>`:''}</header>${wikiRows(c,res.slice(0,5),v)}</section>`).join(''):'<div class="empty">没有匹配的条目，换个词试试。</div>';return}
+  const res=wikiFiltered(cat),max=state.ui.wmax||100,total=WIKI.filter(x=>x.t===cat).length;
+  cnt.textContent=res.length===total?'共 '+total+' 条':'筛出 '+res.length+' 条，共 '+total+' 条';
+  box.innerHTML=res.length?`<section class="card">${wikiRows(cat,res.slice(0,max),v)}${res.length>max?`<div class="row"><button class="btn" data-act="wmore">再显示 100 条（还有 ${res.length-max} 条）</button></div>`:''}</section>`:'<div class="empty">没有同时满足这些条件的条目。少勾几项，或点「清除筛选」。</div>';
+}
+function facetHTML(cat){
+  const fs=FACETS[cat];if(!fs||!WIKI.length)return '';
+  const sel=state.ui.wf[cat]||{},any=fs.some(f=>(sel[f.k]||[]).length);
+  return `<section class="card facets"><header><h3>筛选${esc(cat)}</h3><span class="small muted">同一行里勾多项是「任一」，不同行之间是「同时满足」</span><span class="sp"></span>${any?'<button class="btn sm" data-act="wfClear">清除筛选</button>':''}</header>
+    ${fs.filter(f=>f.opts&&f.opts.length>1).map(f=>`<div class="frow"><span class="flab">${f.lab}${f.hint?`<small>${f.hint}</small>`:''}</span><span class="fopts">${f.opts.map(([val,c],i)=>`<label class="fchk" for="wf-${f.k}-${i}"><input type="checkbox" id="wf-${f.k}-${i}" data-wf="${f.k}" value="${esc(val)}"${(sel[f.k]||[]).includes(val)?' checked':''}><span>${esc(val)}</span><small>${c}</small></label>`).join('')}</span></div>`).join('')}</section>`;
+}
+function viewWiki(){
+  const v=cur(),cat=state.ui.wcat;
+  const rolls={疯狂发作:[['即时症状 1D10','即时症状'],['总结症状 1D10','总结症状']],恐惧症:[['掷 D100 抽一条','']],躁狂症:[['掷 D100 抽一条','']]}[cat]||[];
+  return `<section class="card wbar"><div class="wtabs" role="tablist"><button role="tab" aria-selected="${!cat}" data-act="wcat" data-c="">总览</button>${WCATS.map(c=>`<button role="tab" aria-selected="${cat===c}" data-act="wcat" data-c="${c}">${c}</button>`).join('')}</div>
+    <div class="row"><input class="grow" type="search" id="wq" placeholder="${cat?'在「'+cat+'」里搜索':'搜索全部分类，例如 侦探 / 左轮 / 帐篷'}，可用空格连写多个词" value="${esc(state.ui.wq)}" aria-label="搜索百科"><span class="small muted" id="wikiCount"></span></div>
+    ${rolls.length?`<div class="row small"><span class="label">随机抽一条</span>${rolls.map(r=>`<button class="btn sm" data-act="wroll" data-t="${cat}" data-c="${r[1]}">${r[0]}</button>`).join('')}</div>`:''}
+    ${cat==='职业'||cat==='武器'?`<p class="small muted">${v?'「'+(cat==='职业'?'设为职业':'加入武器栏')+'」会写入当前调查员：'+esc(v.name||'未命名')+'。':'先在「调查员」里建一张人物卡，就能把这里的条目直接写进去。'}</p>`:''}
+  </section>${facetHTML(cat)}<div id="wikiRes"></div>
+  <p class="small muted">技能、属性和疯狂发作的说明是摘要，细节以规则书为准。</p>`;
+}
+
+function viewRules(){
+  const cats=['调查','社交','行动','战斗','学识','技术'];
+  const v=cur();
+  return `<section class="card">
+    <header><h2>技能速查</h2><span class="small muted">括号外数字是基础值${v?'；「掷」按 '+esc(v.name||'当前调查员')+' 的数值检定':''}</span></header>
+    ${invList().length?`<div class="frow" style="border-top:0;padding-top:0"><span class="flab">用谁的数值检定<small>「掷」旁的数字是这位调查员的技能值</small></span><span class="fopts">${invList().map(o=>`<button type="button" class="pill ${o.id===state.sel?'on warn':''}" data-act="sel" data-id="${esc(o.id)}" aria-pressed="${o.id===state.sel}">${esc(o.v.name||'未命名')}${o.v.occupation?' · '+esc(o.v.occupation):''}</button>`).join('')}</span></div>`:'<p class="small muted">还没有调查员。在「调查员」里建一张人物卡后，这里可以选择按谁的数值检定。</p>'}
+    <div class="row"><input class="grow" type="search" id="refq" placeholder="搜技能名或用途，例如 说谎 / library" value="${esc(state.ui.refq)}" aria-label="搜索技能"></div>
+    <div class="chips"><button class="pill ${state.ui.refcat?'':'on warn'}" data-act="refcat" data-c="">全部</button>${cats.map(c=>`<button class="pill ${state.ui.refcat===c?'on warn':''}" data-act="refcat" data-c="${c}">${c}</button>`).join('')}</div>
+    <div class="ref-skills" id="refSkills">${SKILLS.map(s=>`<div class="rs" data-cat="${s[4]}" data-t="${esc((s[1]+s[2]+s[5]).toLowerCase())}"><span class="rn">${s[1]} <small>${s[2]} · ${s[4]}</small></span><span class="row" style="gap:6px;flex-wrap:nowrap"><span class="rb">${s[3]==='dex'?'敏捷÷2':s[3]==='edu'?'教育':String(s[3]).padStart(2,'0')}</span>${v?`<button class="btn sm" data-act="rollSkill" data-k="${s[0]}">掷 ${skVal(v,s[0])}</button>`:''}</span><span class="rd">${s[5]}</span></div>`).join('')}</div>
+  </section>
+  <div class="rules">
+    <section class="card"><h3>成功等级</h3><dl class="lv">
+      <dt>大成功</dt><dd>掷出 01。</dd><dt>极难成功</dt><dd>≤ 技能值的五分之一。</dd><dt>困难成功</dt><dd>≤ 技能值的一半。</dd><dt>成功</dt><dd>≤ 技能值。</dd><dt>失败</dt><dd>高于技能值。</dd><dt>大失败</dt><dd>掷出 100；技能值低于 50 时，96–100 都算。</dd></dl>
+      <p class="small muted">守秘人按情况指定难度：普通、困难（需半值）或极难（需五分之一值）。</p></section>
+    <section class="card"><h3>奖励骰与惩罚骰</h3><ul><li>多掷一颗十位骰。奖励骰取较低的结果，惩罚骰取较高的结果。</li><li>一颗奖励骰与一颗惩罚骰互相抵消，最多各叠加两颗。</li><li>有利处境给奖励骰，不利处境给惩罚骰，由守秘人决定。</li></ul></section>
+    <section class="card"><h3>孤注一掷</h3><ul><li>技能检定失败后，玩家说明自己怎样再冒险试一次，就可以重掷。</li><li>再次失败，后果由守秘人加重。</li><li>战斗、理智、幸运检定和伤害骰不能孤注一掷。</li></ul></section>
+    <section class="card"><h3>对抗检定</h3><ul><li>双方各自检定，成功等级高的一方获胜。</li><li>等级相同，技能值或属性值高的一方获胜。</li><li>常见组合：潜行对聆听或侦查，话术与说服对心理学，力量对力量。</li></ul></section>
+    <section class="card"><h3>战斗</h3><ul><li>按敏捷从高到低行动。已经举枪待发的人，敏捷加 50 计算顺序。</li><li>被近战攻击时选一种：反击（成功等级须高于对方）或闪避（平手算闪开）。</li><li>同一轮里已经反击或闪避过，之后的攻击者得到一颗奖励骰。</li><li>极难成功：穿刺武器造成最大伤害再加掷一次伤害，其他武器造成最大伤害。</li><li>战技（缴械、摔倒、擒抱）：体格比对方小时，每差 1 点受一颗惩罚骰，差 3 点以上无法成功。</li><li>射击不能被反击。目标扑向掩体，射手受一颗惩罚骰；抵近射击得一颗奖励骰。</li><li>射程：基础射程内普通难度，两倍内困难，四倍内极难。</li></ul></section>
+    <section class="card"><h3>伤害与治疗</h3><ul><li>单次伤害 ≥ 生命上限的一半：重伤，做体质检定，失败则昏迷。</li><li>生命归零且带重伤：濒死，每轮做体质检定，失败即死亡，直到有人急救。</li><li>生命归零但没有重伤：昏迷。</li><li>单次伤害 ≥ 生命上限：当场死亡。</li><li>急救恢复 1 点，医学恢复 1D3 点。</li><li>自然恢复：没有重伤每天 1 点；有重伤每周做体质检定，成功恢复 1D3 点。</li></ul></section>
+    <section class="card"><h3>理智与疯狂</h3><ul><li>掷 D100，≤ 当前理智为成功。损失写成「成功/失败」，例如 0/1D6。</li><li>单次损失 ≥ 5 点：做智力检定，成功反而陷入临时疯狂（1D10 小时）。</li><li>一天内累计损失 ≥ 当前理智的五分之一：不定性疯狂。</li><li>理智归零：永久疯狂，调查员退场。</li><li>理智上限 = 99 − 克苏鲁神话技能。</li></ul>
+      <div class="row"><button class="btn sm" data-act="bout">掷疯狂即时症状 1D10</button></div>
+      <div class="scroll"><table><tbody>${BOUT.map((t,i)=>`<tr><td class="num">${i+1}</td><td>${t}</td></tr>`).join('')}</tbody></table></div></section>
+    <section class="card"><h3>幸运与成长</h3><ul><li>幸运检定：掷 D100，≤ 幸运值为成功。用于纯粹看运气的事。</li><li>可选规则：技能检定后花幸运点，一点抵一点地把骰值降到成功。不能用于幸运、理智、伤害骰和孤注一掷，也不能改掉大失败。</li><li>检定成功的技能打上成长标记。一幕结束时逐项掷 D100，高于技能值或高于 95，该技能加 1D10。</li><li>克苏鲁神话和信用评级不做成长检定。</li></ul></section>
+    <section class="card"><h3>衍生属性</h3><ul><li>生命 =（体质 + 体型）÷ 10，向下取整。</li><li>魔法 = 意志 ÷ 5。初始理智 = 意志。</li><li>幸运 = 3D6 × 5。</li><li>力量、体质、敏捷、外貌、意志 = 3D6 × 5；体型、智力、教育 =（2D6 + 6）× 5。</li><li>移动：力量和敏捷都小于体型为 7，都大于体型为 9，其余为 8。40 岁起每十年减 1。</li></ul>
+      <div class="scroll"><table><thead><tr><th>力量 + 体型</th><th>伤害加值</th><th class="num">体格</th></tr></thead><tbody><tr><td>2–64</td><td>−2</td><td class="num">−2</td></tr><tr><td>65–84</td><td>−1</td><td class="num">−1</td></tr><tr><td>85–124</td><td>无</td><td class="num">0</td></tr><tr><td>125–164</td><td>+1D4</td><td class="num">1</td></tr><tr><td>165–204</td><td>+1D6</td><td class="num">2</td></tr><tr><td>205–284</td><td>+2D6</td><td class="num">3</td></tr></tbody></table></div></section>
+    <section class="card"><h3>常见武器</h3><div class="scroll"><table><thead><tr><th>武器</th><th>技能</th><th>伤害</th></tr></thead><tbody>
+      <tr><td>拳脚</td><td>斗殴</td><td>1D3+DB</td></tr><tr><td>小刀</td><td>斗殴</td><td>1D4+DB</td></tr><tr><td>短棍、警棍</td><td>斗殴</td><td>1D6+DB</td></tr><tr><td>球棒、撬棍</td><td>斗殴</td><td>1D8+DB</td></tr>
+      <tr><td>.32 左轮</td><td>手枪</td><td>1D8</td></tr><tr><td>.38 左轮</td><td>手枪</td><td>1D10</td></tr><tr><td>.45 自动手枪</td><td>手枪</td><td>1D10+2</td></tr>
+      <tr><td>.30-06 步枪</td><td>步枪</td><td>2D6+4</td></tr><tr><td>12 号霰弹枪</td><td>霰弹枪</td><td>4D6 / 2D6 / 1D6（近/中/远）</td></tr></tbody></table></div>
+      <p class="small muted">点人物卡武器栏里的「伤害」会按这里的写法直接掷。</p></section>
+  </div>`;
+}
+function filterRef(){const q=state.ui.refq.trim().toLowerCase(),c=state.ui.refcat;$$('#refSkills .rs').forEach(el=>{el.hidden=!((!q||el.dataset.t.includes(q))&&(!c||el.dataset.cat===c))})}
+
+const QST=['进行中','已完成','失败','搁置'],QCLS={进行中:'warn',已完成:'good',失败:'bad',搁置:''};
+const ICATS=['未分类','人物','地点','物品','线索','传说','怪物'];
+const ICOL={未分类:'var(--muted)',人物:'#5b7cfa',地点:'#1faa7a',物品:'#d08a1c',线索:'#a855f7',传说:'#0ea5b7',怪物:'#d9534f'};
+const JTABS=[['info','概况与团记录'],['quests','任务日志'],['intel','情报手记'],['clues','线索清单'],['npcs','NPC']];
+function sorted(col,dir){return Object.entries(store.data[col]).map(([id,v])=>({id,v})).sort((a,b)=>dir*(n(a.v.created)-n(b.v.created)))}
+function camps(){return sorted('campaign',1)}
+function inCamp(col,cid,dir){return sorted(col,dir||1).filter(x=>(x.v.camp||'main')===cid)}
+function stPill(s){s=s||'进行中';return `<span class="pill st ${QCLS[s]||''}">${esc(s)}</span>`}
+function paneInfo(cid,c){
+  const ses=inCamp('sessions',cid,-1);
+  return `<div class="fields"><label class="field"><span class="label">模组 / 团名</span><input type="text" ${b('campaign',cid,'title')} value="${esc(c.title)}" placeholder="例如：鬼屋"></label>
+    <label class="field"><span class="label">状态</span><select ${b('campaign',cid,'status','data-rr')}>${['进行中','已完结','搁置'].map(s=>`<option${(c.status||'进行中')===s?' selected':''}>${s}</option>`).join('')}</select></label>
+    <label class="field"><span class="label">游戏内日期</span><input type="text" ${b('campaign',cid,'date','data-rr')} value="${esc(c.date)}" placeholder="1925 年 10 月 3 日"></label>
+    <label class="field"><span class="label">当前地点</span><input type="text" ${b('campaign',cid,'place','data-rr')} value="${esc(c.place)}" placeholder="波士顿"></label></div>
+    <label class="field"><span class="label">停在哪里、下次从哪里开场</span><textarea ${b('campaign',cid,'next')} rows="3" placeholder="上次结束时的场面，没处理完的事，下次开场要提醒玩家的内容。">${esc(c.next)}</textarea></label>
+    <header class="row"><h3>每次团的记录</h3><span class="sp grow"></span><button class="btn sm pri" data-act="addSession">＋ 记一次团</button></header>
+    ${ses.length?ses.map(({id,v},i)=>`<div class="entry"><div class="row"><span class="pill">第 ${ses.length-i} 次</span><input type="text" style="width:130px" ${b('sessions',id,'date')} value="${esc(v.date)}" placeholder="日期" aria-label="日期"><input class="grow" type="text" ${b('sessions',id,'title')} value="${esc(v.title)}" placeholder="这次的标题" aria-label="标题"><button class="btn sm ghost danger" data-act="del" data-col="sessions" data-id="${esc(id)}">删除</button></div><textarea ${b('sessions',id,'body')} rows="4" placeholder="发生了什么、谁受伤或掉了理智、拿到了什么。" aria-label="内容">${esc(v.body)}</textarea></div>`).join(''):'<p class="muted small">还没有记录。每次跑完点「记一次团」，写两三句就够下次接上。</p>'}
+    <div class="row"><span class="sp grow"></span><button class="btn sm ghost danger" data-act="delCamp" data-id="${esc(cid)}">删除这个团</button></div>`;
+}
+function paneQuests(cid){
+  const qs=inCamp('quests',cid),active=qs.filter(q=>(q.v.status||'进行中')==='进行中').length;
+  if(!qs.some(q=>q.id===state.ui.quest))state.ui.quest=qs.length?qs[0].id:null;
+  const groups=[];qs.forEach(q=>{const g=q.v.group||'未分组';let o=groups.find(x=>x.g===g);if(!o)groups.push(o={g,items:[]});o.items.push(q)});
+  const list=groups.map(o=>{const shut=!!state.ui.qshut[cid+'|'+o.g];return `<button type="button" class="qg" data-act="qGroup" data-g="${esc(o.g)}" aria-expanded="${!shut}"><span>${esc(o.g)}</span><span class="muted small">(${o.items.length})</span><span class="sp"></span><span class="muted">${shut?'▸':'▾'}</span></button>${shut?'':o.items.map(q=>`<button type="button" class="qi" data-act="selQuest" data-id="${esc(q.id)}" aria-pressed="${q.id===state.ui.quest}"><span class="qt" data-qtitle="${esc(q.id)}">${esc(q.v.title||'未命名任务')}</span>${stPill(q.v.status)}</button>`).join('')}`}).join('');
+  const qid=state.ui.quest,q=qid&&store.data.quests[qid];
+  const detail=q?`<div class="qd">
+      <div class="row"><input type="text" class="qplace" ${b('quests',qid,'place')} value="${esc(q.place)}" placeholder="地点" aria-label="地点"><span class="sp grow"></span><button class="btn sm ghost danger" data-act="del" data-col="quests" data-id="${esc(qid)}">删除</button></div>
+      <input type="text" class="qtitle" ${b('quests',qid,'title')} value="${esc(q.title)}" placeholder="任务名称" aria-label="任务名称">
+      <div class="row"><select style="width:auto" ${b('quests',qid,'status','data-rr')} aria-label="状态">${QST.map(s=>`<option${(q.status||'进行中')===s?' selected':''}>${s}</option>`).join('')}</select><input type="text" style="width:120px" ${b('quests',qid,'date')} value="${esc(q.date)}" placeholder="日期" aria-label="日期"><input type="text" class="grow" list="qgList" ${b('quests',qid,'group','data-rr')} value="${esc(q.group)}" placeholder="分组，例如 主线任务" aria-label="分组" autocomplete="off"></div>
+      <div class="goals"><span class="label">阶段目标</span>${(q.goals||[]).map((g,i)=>`<div class="goal${g.done?' done':''}"><input type="checkbox" ${b('quests',qid,'goals.'+i+'.done')}${g.done?' checked':''} aria-label="已完成"><input type="text" ${b('quests',qid,'goals.'+i+'.t')} value="${esc(g.t)}" placeholder="要做的一步" aria-label="目标"><button type="button" class="btn sm ghost" data-act="goalDel" data-i="${i}" aria-label="删除这个目标">×</button></div>`).join('')}<div class="row"><button type="button" class="btn sm" data-act="goalAdd">＋ 添加目标</button></div></div>
+      <textarea ${b('quests',qid,'body')} rows="7" placeholder="任务描述：谁委托的、要做什么、目前知道些什么。" aria-label="任务描述">${esc(q.body)}</textarea></div>`
+    :'<div class="qd"><div class="empty" style="border:0"><p>这个团还没有任务。点「记录任务」写下第一条。</p></div></div>';
+  return `<header class="row"><h3>任务日志</h3><span class="small muted">当前进行中 <b class="num">${active}</b> 个任务</span><span class="sp grow"></span><button class="btn pri" data-act="addQuest">＋ 记录任务</button></header>
+    <datalist id="qgList">${groups.map(o=>`<option value="${esc(o.g)}">`).join('')}<option value="主线任务"><option value="支线任务"></datalist>
+    <div class="qwrap"><aside class="qlist"><div class="qlh">任务列表 (${qs.length})</div>${list||'<p class="small muted" style="padding:10px 14px">暂无任务</p>'}</aside>${detail}</div>`;
+}
+function paneIntel(cid){
+  const all=inCamp('intel',cid,-1),places=[...new Set(all.map(x=>(x.v.place||'').trim()).filter(Boolean))];
+  if(state.ui.iplace&&!places.includes(state.ui.iplace))state.ui.iplace='';
+  const chip=(act,val,lab,curv)=>`<button type="button" class="pill ${curv===val?'on warn':''}" data-act="${act}" data-c="${esc(val)}">${esc(lab)}</button>`;
+  const shown=all.filter(x=>(!state.ui.icat||(x.v.cat||'未分类')===state.ui.icat)&&(!state.ui.iplace||(x.v.place||'').trim()===state.ui.iplace));
+  const cards=shown.map(({id,v})=>{const cat=v.cat||'未分类',col=ICOL[cat]||ICOL.未分类;
+    if(id===state.ui.iedit)return `<div class="iedit" style="--ic:${col}"><div class="row"><input type="text" class="grow ititle-in" ${b('intel',id,'title')} value="${esc(v.title)}" placeholder="情报标题" aria-label="情报标题"><select style="width:auto" ${b('intel',id,'cat')} aria-label="分类">${ICATS.map(s=>`<option${cat===s?' selected':''}>${s}</option>`).join('')}</select></div>
+      <div class="row"><input type="text" class="grow" list="ipList" ${b('intel',id,'place')} value="${esc(v.place)}" placeholder="相关地点" aria-label="相关地点" autocomplete="off"><input type="text" style="width:130px" ${b('intel',id,'date')} value="${esc(v.date)}" placeholder="日期" aria-label="日期"></div>
+      <textarea ${b('intel',id,'body')} rows="6" placeholder="搜到了什么：谁说的、在哪里看到的、意味着什么。" aria-label="内容">${esc(v.body)}</textarea>
+      <div class="row"><button type="button" class="btn sm pri" data-act="editIntel" data-id="">完成</button><span class="sp grow"></span><button type="button" class="btn sm ghost danger" data-act="del" data-col="intel" data-id="${esc(id)}">删除</button></div></div>`;
+    return `<button type="button" class="icard" data-act="editIntel" data-id="${esc(id)}" data-s="${esc(((v.title||'')+' '+(v.body||'')+' '+(v.place||'')+' '+cat).toLowerCase())}" style="--ic:${col}"><span class="ihead"><span class="idot">${esc(cat[0])}</span><span><span class="ititle">${esc(v.title||'未命名情报')}</span><span class="small muted">${esc(cat)}</span></span></span><span class="ibody">${esc(v.body||'')}</span><span class="ifoot">${v.place?`<span class="pill">${esc(v.place)}</span>`:'<span></span>'}<span class="num small muted">${esc(v.date||'')}</span></span></button>`}).join('');
+  return `<header class="row"><h3>情报手记</h3><span class="small muted">已记录 <b class="num">${all.length}</b> 条情报</span><span class="sp grow"></span><button class="btn pri" data-act="addIntel">＋ 添加情报</button></header>
+    <datalist id="ipList">${places.map(p=>`<option value="${esc(p)}">`).join('')}</datalist>
+    <div class="row"><span class="chips grow">${chip('icat','','全部',state.ui.icat)}${ICATS.map(c=>chip('icat',c,c,state.ui.icat)).join('')}</span><input type="search" id="iq" style="width:220px" placeholder="搜索情报…" value="${esc(state.ui.iq)}" aria-label="搜索情报"></div>
+    ${places.length?`<div class="chips">${chip('iplace','','全部地点',state.ui.iplace)}${places.map(p=>chip('iplace',p,p,state.ui.iplace)).join('')}</div>`:''}
+    <div class="igrid" id="igrid">${cards||`<div class="empty" style="grid-column:1/-1"><p>${all.length?'这个筛选下没有情报。':'还没有情报。搜到线索、见到人物、听到传闻时，点「添加情报」记一条。'}</p></div>`}</div>`;
+}
+function filterIntel(){const q=state.ui.iq.trim().toLowerCase();$$('#igrid .icard').forEach(el=>{el.hidden=!!q&&!el.dataset.s.includes(q)})}
+function paneClues(cid){const clues=inCamp('clues',cid);
+  return `<header class="row"><h3>线索清单</h3><span class="small muted">找到一条勾一条</span><span class="sp grow"></span><button class="btn sm pri" data-act="addClue">＋ 添加</button></header>
+    ${clues.length?clues.map(({id,v})=>`<div class="clue${v.done?' done':''}"><input type="checkbox" ${b('clues',id,'done')}${v.done?' checked':''} aria-label="已发现或已完成"><input type="text" ${b('clues',id,'text')} value="${esc(v.text)}" placeholder="线索或待办" aria-label="线索内容"><button class="btn sm ghost" data-act="del" data-col="clues" data-id="${esc(id)}" aria-label="删除">×</button></div>`).join(''):'<p class="muted small">把模组里的关键线索列在这里，玩家找到一条勾一条。</p>'}`}
+function paneNpcs(cid){const npcs=inCamp('npcs',cid);
+  return `<header class="row"><h3>NPC</h3><span class="sp grow"></span><button class="btn sm pri" data-act="addNpc">＋ 添加</button></header>
+    ${npcs.length?npcs.map(({id,v})=>`<div class="npc"><input type="text" ${b('npcs',id,'name')} value="${esc(v.name)}" placeholder="姓名" aria-label="姓名"><input type="text" ${b('npcs',id,'role')} value="${esc(v.role)}" placeholder="身份、与调查员的关系" aria-label="身份"><select ${b('npcs',id,'state')} aria-label="状态">${['在场','友好','敌对','失踪','死亡'].map(s=>`<option${(v.state||'在场')===s?' selected':''}>${s}</option>`).join('')}</select><button class="btn sm ghost" data-act="del" data-col="npcs" data-id="${esc(id)}" aria-label="删除">×</button><input class="nn" type="text" ${b('npcs',id,'note')} value="${esc(v.note)}" placeholder="备注：口癖、秘密、数值" aria-label="备注"></div>`).join(''):'<p class="muted small">记下出场的人物，免得下次忘了他叫什么。</p>'}`}
+function viewJournal(){
+  const list=camps();
+  if(state.ui.camp==null||(state.ui.camp&&!store.data.campaign[state.ui.camp])){const live=list.filter(x=>(x.v.status||'进行中')==='进行中');state.ui.camp=live.length?live[live.length-1].id:(list.length?list[list.length-1].id:'')}
+  const head=`<section class="card"><header><h2>团与模组</h2><span class="small muted">每个团各有自己的任务、情报、线索和 NPC，点标题展开</span><span class="sp"></span><button class="btn pri" data-act="addCamp">＋ 新建团 / 模组</button></header></section>`;
+  if(!list.length)return head+'<div class="empty"><h2>还没有团</h2><p>新建一个团或模组，然后在里面记任务、情报和每次的进度。</p></div>';
+  return head+list.map(({id,v})=>{const open=id===state.ui.camp,qs=inCamp('quests',id),act=qs.filter(q=>(q.v.status||'进行中')==='进行中').length;
+    const tab=JTABS.some(t=>t[0]===state.ui.jtab)?state.ui.jtab:'quests';
+    return `<section class="card camp${open?' open':''}"><button type="button" class="camphead" data-act="openCamp" data-id="${esc(id)}" aria-expanded="${open}"><span class="muted">${open?'▾':'▸'}</span><span class="ctitle" data-camptitle="${esc(id)}">${esc(v.title||'未命名的团')}</span><span class="muted small">${esc([v.date,v.place].filter(Boolean).join(' · '))}</span><span class="sp"></span>${stPill(v.status==='已完结'?'已完成':v.status).replace('已完成','已完结')}<span class="pill">任务 ${act}/${qs.length}</span><span class="pill">情报 ${inCamp('intel',id).length}</span><span class="pill">团记录 ${inCamp('sessions',id).length}</span></button>
+      ${open?`<div class="campbody"><div class="panes" role="tablist" style="border-top:0;padding-top:0">${JTABS.map(t=>`<button type="button" role="tab" aria-selected="${t[0]===tab}" data-act="jtab" data-p="${t[0]}">${t[1]}</button>`).join('')}</div>${tab==='info'?paneInfo(id,v):tab==='quests'?paneQuests(id):tab==='intel'?paneIntel(id):tab==='clues'?paneClues(id):paneNpcs(id)}</div>`:''}</section>`}).join('');
+}
+function viewLinks(){
+  const L=(t,u,d)=>`<section class="card"><a href="${u}" target="_blank" rel="noopener">${t}</a><p class="small">${d}</p><p class="small muted num">${u.replace('https://','')}</p></section>`;
+  return `<section class="card"><h2>资料与道具去哪找</h2><p>规则书和模组有版权，这里只列正规入口。本页「速查」里的内容是用自己的话写的摘要，够开团时翻查，但不能代替规则书。</p></section>
+  <h3>规则书</h3><div class="links">
+  ${L('官方免费快速开始规则','https://www.chaosium.com/cthulhu-quickstart/','Chaosium 官方提供的免费 PDF（英文），含精简规则和入门模组《鬼屋》（The Haunting），第一次带团最合适。')}
+  ${L('Chaosium 官方商店','https://www.chaosium.com/call-of-cthulhu-rpg/','守秘人规则书、调查员手册、入门套装和各种官方模组，实体书与 PDF 都有。')}
+  ${L('DriveThruRPG','https://www.drivethrurpg.com/','最大的 TRPG 电子书商店，官方和第三方的 CoC 模组、手册素材都在这里卖。')}
+  <section class="card"><b>简体中文版规则书</b><p class="small">第七版《守秘人规则书》和《调查员手册》有正式出版的简体中文版，在主流网上书店搜索书名即可买到。</p></section></div>
+  <h3>模组与社区</h3><div class="links">
+  ${L('魔都','https://www.cnmods.net/','中文跑团模组站，玩家原创和翻译的 CoC 模组可以按人数、时长、年代筛选。')}
+  ${L('纯美苹果园','https://www.goddessfantasy.net/','老牌中文跑团论坛，有 CoC 版块、带团心得和规则讨论。')}
+  ${L('Chaosium 免费下载区','https://www.chaosium.com/cthulhu-character-sheets/','官方空白人物卡和可填写 PDF，想打印纸质卡可以用这里的。')}</div>
+  <h3>线上跑团与氛围道具</h3><div class="links">
+  ${L('海豹骰 SealDice','https://sealdice.com/','在 QQ 等聊天群里用的开源骰子机器人，支持 CoC 第七版指令，适合文字团。')}
+  ${L('Roll20','https://roll20.net/','网页虚拟桌面，有官方 CoC 人物卡模板和地图功能，适合语音团。')}
+  ${L('Tabletop Audio','https://tabletopaudio.com/','免费的环境音与背景音乐，有不少 1920 年代和恐怖题材的十分钟循环音轨。')}
+  ${L("The Dhole's House",'https://www.dholeshouse.org/','英文的调查员在线生成器，按步骤走完车卡流程并导出人物卡。')}
+  <section class="card"><b>手边的实体道具</b><p class="small">两颗十面骰（一颗十位一颗个位）加一套多面骰就够用。线索可以打印成旧报纸、电报、信件发给玩家，比口述更有代入感。</p></section></div>`;
+}
+
+/* ---------- 掷骰动作 ---------- */
+function pushLog(e){
+  e.t=Date.now();state.log.unshift(e);state.log=state.log.slice(0,60);
+  try{localStorage.setItem(LOGKEY,JSON.stringify(state.log))}catch(err){}
+  renderLog();showStamp(e,true);
+  if(!FL.on&&state.tab!=='dice'){const t=$('#toast');t.innerHTML=`<b>${esc(e.big)}</b><span>${esc(e.title)}${e.tag?' · '+esc(e.tag):''}</span>`;t.hidden=false;clearTimeout(pushLog.t);pushLog.t=setTimeout(()=>{t.hidden=true},3500)}
+}
+function showStamp(e,anim){
+  const s=$('#stamp');$('.st-big',s).textContent=e.big;const tag=$('.st-tag',s);tag.textContent=e.tag||'结果';tag.className='st-tag '+(e.cls||'');
+  $('.st-title',s).textContent=(e.who?e.who+' · ':'')+e.title;$('.st-sub',s).textContent=e.detail||'';
+  if(anim){s.classList.remove('hit');void s.offsetWidth;s.classList.add('hit')}
+}
+function renderLog(){
+  $('#log').innerHTML=state.log.length?state.log.slice(0,40).map(e=>{const d=new Date(e.t);return `<li><span>${e.who?esc(e.who)+' · ':''}${esc(e.title)}</span><span class="lr ${e.cls||''}">${esc(e.big)}${e.tag?' '+esc(e.tag):''}</span><span class="ld">${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}　${esc(e.detail||'')}</span></li>`}).join(''):'<li class="muted">还没有掷骰记录。</li>';
+}
+async function rollCheck(target,label,who,opt){
+  target=Math.max(0,Math.floor(n(target)));const bp=state.bp;state.bp=0;renderBp();const r=await d100(bp),j=judge(r.roll,target);
+  let detail='目标 '+target+'（半值 '+Math.floor(target/2)+'，五分之一 '+Math.floor(target/5)+'）';
+  if(bp)detail+='；'+(bp>0?'奖励骰':'惩罚骰')+'×'+Math.abs(bp)+'：'+r.cands.join('、')+' 取 '+r.roll;
+  if(opt&&opt.mal&&r.roll>=opt.mal)detail+='；出目达到故障值 '+opt.mal+'：武器故障';j.roll=r.roll;
+  pushLog({who:who||'',title:(label||'检定')+' '+target,big:String(r.roll).padStart(2,'0'),tag:j.tag,cls:j.cls,detail});
+  return j;
+}
+async function rollExpr(src,title,who){
+  let given=null;
+  try{const plan=[];parseDice(src,'plan',null,plan);const tot=plan.reduce((a,p)=>a+p.c,0);
+    if(plan.length===1&&plan[0].c===1&&plan[0].m===100){if(D3.ready&&D3.on&&!D3.busy)given={100:[(await d100(0)).roll]}}
+    else if(plan.length&&tot<=10&&plan.every(p=>[4,6,8,10,12,20].includes(p.m))){const by={};plan.forEach(p=>{by[p.m]=(by[p.m]||0)+p.c});const ks=Object.keys(by).map(Number);const r3=await throw3d(ks.map(m=>({qty:by[m],sides:m})));if(r3){given={};ks.forEach((m,i)=>{given[m]=r3[i].slice()})}}
+  }catch(e){}
+  try{const r=parseDice(src,'roll',given);pushLog({who:who||'',title:title||String(src).toUpperCase().replace(/\*/g,'×'),big:String(r.total),tag:'',cls:'',detail:r.detail});return r}
+  catch(e){showStamp({big:'?',tag:'看不懂',cls:'bad',title:'算式「'+src+'」写法不对',detail:'可以用的写法：2D6+6、3D6×5、1D10+2、(2D6+6)×5'},false);return null}
+}
+function rollFate(){
+  state.fate=[];
+  for(let i=0;i<5;i++){const s={};['STR','CON','DEX','APP','POW'].forEach(k=>s[k]=parseDice('3d6*5','roll').total);['SIZ','INT','EDU'].forEach(k=>s[k]=parseDice('(2d6+6)*5','roll').total);s.luck=parseDice('3d6*5','roll').total;state.fate.push(s)}
+  renderFate();
+}
+function renderFate(){
+  const el=$('#fate'),F=state.fate;
+  if(!F||!F.length){el.innerHTML='<p class="small muted">一次掷出 5 组完整属性，并排比较后挑一组。8 项合计的平均值约 457。</p>';return}
+  const marks='①②③④⑤',sums=F.map(s=>CHARS.reduce((a,c)=>a+s[c[0]],0)),best=Math.max(...sums);
+  const line=(lab,vals,cls)=>{const mx=Math.max(...vals);return `<tr${cls?' class="'+cls+'"':''}><td>${lab}</td>${vals.map((x,i)=>`<td class="num ${cls?(sums[i]===best?'best':''):(x===mx?'top1':'')}">${x}</td>`).join('')}</tr>`};
+  const v=cur();
+  el.innerHTML=`<div class="scroll"><table class="fate"><thead><tr><th></th>${F.map((s,i)=>`<th class="num">${marks[i]}</th>`).join('')}</tr></thead><tbody>
+    ${CHARS.map(c=>line(c[1],F.map(s=>s[c[0]]))).join('')}${line('幸运',F.map(s=>s.luck))}
+    ${line('8 项合计',sums,'sum')}${line('含幸运',F.map((s,i)=>sums[i]+s.luck),'sum2')}
+    <tr><td></td>${F.map((s,i)=>`<td class="num"><button type="button" class="btn sm" data-act="useFate" data-i="${i}" aria-label="选用第 ${i+1} 组">用</button></td>`).join('')}</tr></tbody></table></div>
+    <p class="small muted">每行最高值加粗，合计最高的一组标色。${v?'点「用」把该组写进 '+esc(v.name||'当前调查员')+' 的人物卡，并重算 HP、MP 和理智。':'先在「调查员」里建一张人物卡，才能把选中的一组写进去。'}</p>`;
+}
+function addWpn(v,x){v.weapons=v.weapons||[];const p=wpnPct(v,x.sk);v.weapons.push({id:uid(),name:x.n,skill:x.sk||'',pct:p===''?undefined:p,dmg:x.dmg||'',range:x.rng||'',imp:x.imp||'',rof:x.rof||'',ammo:x.ammo||'',mal:x.mal||'',note:''})}
+function renderBp(){$$('#bpSeg button').forEach(x=>x.setAttribute('aria-pressed',String(Number(x.dataset.bp)===state.bp)))}
+async function rollSan(){
+  const id=$('#sanWho').value,v=store.data.investigators[id];
+  if(!v){showStamp({big:'?',tag:'缺人',cls:'bad',title:'先在「调查员」里建一张人物卡',detail:''},false);return}
+  const parts=$('#sanLoss').value.split('/');const okE=(parts[0]||'0').trim(),failE=(parts[1]??parts[0]??'0').trim();
+  let test;try{parseDice(okE,'max');test=parseDice(failE,'max')}catch(e){showStamp({big:'?',tag:'看不懂',cls:'bad',title:'损失要写成 成功/失败，例如 1/1D6',detail:''},false);return}
+  const r=await d100(0),san=n(v.san),j=judge(r.roll,san);
+  const fumble=j.tag==='大失败';
+  const lossR=j.ok?parseDice(okE,'roll'):fumble?test:parseDice(failE,'roll');
+  const loss=Math.max(0,lossR.total);const dayStart=san+n(v.sanDay);v.san=Math.max(0,san-loss);v.sanDay=n(v.sanDay)+loss;save('investigators',id);
+  let detail='理智 '+san+' → '+v.san+'（损失 '+loss+(lossR.detail?'：'+lossR.detail:'')+(fumble?'，大失败取最大值':'')+'）';
+  if(loss>=5)detail+='。单次损失 ≥5：做智力检定，成功则临时疯狂';
+  if(loss>0&&Math.floor(dayStart/5)>0&&v.sanDay>=Math.floor(dayStart/5))detail+='。今日累计损失 '+v.sanDay+'，已达五分之一线：不定性疯狂';
+  if(v.san===0)detail+='。理智归零';
+  pushLog({who:v.name||'未命名',title:'理智检定 '+san,big:String(r.roll).padStart(2,'0'),tag:j.ok?'稳住了':'动摇',cls:j.cls,detail});
+  requestRender();
+}
+
+/* ---------- 事件 ---------- */
+document.addEventListener('input',e=>{
+  const el=e.target;
+  if(el.id==='skq'){state.ui.skq=el.value;filterSkills();return}
+  if(el.id==='skOnly'){state.ui.skOnly=el.checked;filterSkills();return}
+  if(el.id==='refq'){state.ui.refq=el.value;filterRef();return}
+  if(el.id==='iq'){state.ui.iq=el.value;filterIntel();return}
+  if(el.id==='wq'){state.ui.wq=el.value;state.ui.wmax=100;renderWiki();return}
+  if(el.dataset.wf){const c=state.ui.wcat,f=el.dataset.wf;state.ui.wf[c]=state.ui.wf[c]||{};const arr=state.ui.wf[c][f]=(state.ui.wf[c][f]||[]).filter(x=>x!==el.value);if(el.checked)arr.push(el.value);state.ui.wmax=100;renderWiki();const cb=$('[data-act="wfClear"]');if(!cb)render();return}
+  const col=el.dataset.col;if(!col)return;const id=el.dataset.id;
+  if(col==='campaign'&&!store.data.campaign[id])store.data.campaign[id]={};
+  const doc=store.data[col][id];if(!doc)return;
+  let val;
+  if(el.type==='checkbox')val=el.checked||undefined;
+  else if(el.dataset.num!==undefined){val=el.value===''?undefined:Number(el.value);if(Number.isNaN(val))val=undefined}
+  else val=el.value;
+  setPath(doc,el.dataset.f,val);save(col,id);
+  if(col==='investigators'&&/^(gear|assetList|weapons)\.\d+\.name$/.test(el.dataset.f))acShow(el);
+  if(col==='investigators'){afterInvEdit(el);if(el.dataset.f==='name'){const h=$('#main .sheethead h2');if(h)h.textContent=el.value||'未命名调查员'}}
+  if(col==='clues'&&el.type==='checkbox')el.closest('.clue').classList.toggle('done',el.checked);
+  if(col==='quests'&&el.type==='checkbox')el.closest('.goal').classList.toggle('done',el.checked);
+  if(col==='quests'&&el.dataset.f==='title'){const x=$('[data-qtitle="'+id+'"]');if(x)x.textContent=el.value||'未命名任务'}
+  if(col==='campaign'&&el.dataset.f==='title'){const x=$('[data-camptitle="'+id+'"]');if(x)x.textContent=el.value||'未命名的团'}
+});
+document.addEventListener('change',e=>{const el=e.target;if(el.dataset&&el.dataset.rr!==undefined&&el.dataset.col){if(el.tagName==='SELECT')render();else setTimeout(()=>{renderWanted=true;requestRender()},0)}});
+document.addEventListener('click',e=>{
+  const q=e.target.closest('[data-quick]');if(q){rollExpr(q.dataset.quick);return}
+  const bpB=e.target.closest('#bpSeg button');if(bpB){state.bp=Number(bpB.dataset.bp);renderBp();return}
+  const t=e.target.closest('[data-act]');if(!t)return;
+  const act=t.dataset.act,v=cur(),id=state.sel,who=v?(v.name||'未命名'):'';
+  const saveInv=()=>save('investigators',id);
+  switch(act){
+    case 'sel':state.sel=t.dataset.id;state.ui.exp='';render();break;
+    case 'newInv':{const nid=uid();store.data.investigators[nid]=newInv();state.sel=nid;save('investigators',nid);render();const f=$('#main input[data-f="name"]');if(f)f.focus();break}
+    case 'example':{const nid=uid();store.data.investigators[nid]=exampleInv();state.sel=nid;save('investigators',nid);render();break}
+    case 'toggleImp':state.ui.imp=!state.ui.imp;render();break;
+    case 'doImp':{try{const o=JSON.parse($('#impText').value);if(!o||typeof o!=='object'||Array.isArray(o)||!o.chars)throw 0;const nid=uid();const base=newInv();store.data.investigators[nid]=Object.assign(base,o,{created:Date.now()});state.sel=nid;state.ui.imp=false;save('investigators',nid);render()}catch(err){$('#impMsg').textContent='这段内容不是本页导出的人物卡，请整段复制后再试。'}break}
+    case 'exportInv':{const txt=JSON.stringify(v);const ok=()=>{t.textContent='已复制';setTimeout(()=>{t.textContent='复制人物卡'},1500)};const bad=()=>{state.ui.exp=txt;render();const x=$('#expText');if(x){x.focus();x.select()}};try{navigator.clipboard.writeText(txt).then(ok,bad)}catch(err){bad()}break}
+    case 'delInv':if(t.dataset.armed){removeDoc('investigators',id);state.sel=null;render()}else{t.dataset.armed='1';t.textContent='再点一次确认删除';setTimeout(()=>{if(t.isConnected){delete t.dataset.armed;t.textContent='删除'}},3000)}break;
+    case 'randChars':if(t.dataset.armed||!Object.keys(v.skills||{}).length&&n(v.chars?.STR)===50){const c={};['STR','CON','DEX','APP','POW'].forEach(k=>c[k]=parseDice('3d6*5','roll').total);['SIZ','INT','EDU'].forEach(k=>c[k]=parseDice('(2d6+6)*5','roll').total);v.chars=c;v.luck=parseDice('3d6*5','roll').total;const d=derived(v);v.hp=v.hpMax=d.hp;v.mp=v.mpMax=d.mp;v.san=n(c.POW);saveInv();pushLog({who,title:'随机属性',big:String(Object.values(c).reduce((a,x)=>a+x,0)),tag:'属性合计',cls:'',detail:CHARS.map(([k,cn])=>cn+c[k]).join(' ')+' 幸运'+v.luck});render()}else{t.dataset.armed='1';t.textContent='会覆盖现有属性，再点确认';setTimeout(()=>{if(t.isConnected){delete t.dataset.armed;t.textContent='随机属性'}},3000)}break;
+    case 'recalc':{const d=derived(v);v.hpMax=d.hp;v.mpMax=d.mp;v.hp=Math.min(n(v.hp)||d.hp,d.hp);v.mp=Math.min(n(v.mp)||d.mp,d.mp);saveInv();render();break}
+    case 'vital':{const k=t.dataset.k,dd=Number(t.dataset.d),old=n(v[k]);v[k]=Math.max(0,old+dd);if(k==='san'&&dd<0&&old>0)v.sanDay=n(v.sanDay)+1;saveInv();const inp=$('#vitals input[data-f="'+k+'"]');if(inp)inp.value=v[k];afterInvEdit(null);break}
+    case 'flag':{v.flags=v.flags||{};const k=t.dataset.k;if(v.flags[k])delete v.flags[k];else v.flags[k]=true;saveInv();t.classList.toggle('on',!!v.flags[k]);t.setAttribute('aria-pressed',String(!!v.flags[k]));afterInvEdit(null);break}
+    case 'rollChar':{const k=t.dataset.k;rollCheck(n(v.chars?.[k]),CHARS.find(c=>c[0]===k)[1],who);break}
+    case 'rollSkill':{if(!v)break;const k=t.dataset.k;rollCheck(skVal(v,k),SK[k].cn,who).then(j=>{
+      if(j.ok&&k!=='credit'&&k!=='mythos'){v.skills=v.skills||{};v.skills[k]=v.skills[k]||{};if(!v.skills[k].m){v.skills[k].m=true;save('investigators',id);const cb=$('.sk[data-k="'+k+'"] input[type=checkbox]');if(cb)cb.checked=true}}});break}
+    case 'rollCustom':{normInv(v);const c=v.custom[Number(t.dataset.i)];const ci=t.dataset.i;rollCheck(cuVal(c),c.name||'自定义技能',who).then(j=>{if(j.ok&&!c.m){c.m=true;save('investigators',id);const cb=$('.sk[data-custom="'+ci+'"] input[type=checkbox]');if(cb)cb.checked=true}});break}
+    case 'addCustom':v.custom=v.custom||[];v.custom.push({id:uid(),name:'',base:1});saveInv();render();{const xs=$$('#skills .sk[data-custom] input[type=text]');if(xs.length)xs[xs.length-1].focus()}break;
+    case 'delCustom':v.custom.splice(Number(t.dataset.i),1);saveInv();render();break;
+    case 'addWeapon':v.weapons=v.weapons||[];v.weapons.push({id:uid(),name:'',skill:'',pct:25,dmg:'1D6',note:''});saveInv();render();break;
+    case 'delWeapon':v.weapons.splice(Number(t.dataset.i),1);saveInv();render();break;
+    case 'rollHit':{const w=v.weapons[Number(t.dataset.i)];rollCheck(n(w.pct),(w.name||'武器')+' 命中',who,{mal:parseInt(w.mal)||0});break}
+    case 'rollDmg':{const w=v.weapons[Number(t.dataset.i)];const d=derived(v).db,dbx='('+(d.startsWith('-')?'0'+d:d)+')';const src=String(w.dmg||'0').split('/')[0].replace(/[+＋][\u4e00-\u9fa5]+$/,'').replace(/半db/ig,dbx+'/2').replace(/db/ig,dbx);rollExpr(src,(w.name||'武器')+' 伤害 '+(w.dmg||''),who);break}
+    case 'growth':{normInv(v);const lines=[];let up=0;
+      SKILLS.forEach(s=>{const sv=v.skills[s[0]];if(!sv||!sv.m)return;const val=skVal(v,s[0]),r=rnd(100);if(r>val||r>95){const g=rnd(10);sv.g=n(sv.g)+g;up++;lines.push(s[1]+' '+r+'>'+val+' +'+g)}else lines.push(s[1]+' '+r+'≤'+val+' 无');delete sv.m});
+      (v.custom||[]).forEach(c=>{if(!c.m)return;const val=cuVal(c),r=rnd(100);if(r>val||r>95){const g=rnd(10);c.g=n(c.g)+g;up++;lines.push((c.name||'自定义')+' '+r+'>'+val+' +'+g)}else lines.push((c.name||'自定义')+' '+r+'≤'+val+' 无');delete c.m});
+      if(!lines.length){showStamp({big:'0',tag:'没有标记',cls:'',who,title:'成长检定',detail:'先在技能前的勾选框打上成长标记。用「掷」检定成功时会自动打勾。'},false);break}
+      saveInv();pushLog({who,title:'幕间成长检定',big:String(up),tag:'项成长',cls:up?'good':'',detail:lines.join('；')});render();break}
+    case 'bout':{const r=rnd(10);pushLog({who:'',title:'疯狂即时症状',big:String(r),tag:BOUT[r-1].split('：')[0],cls:'crit',detail:BOUT[r-1]});break}
+    case 'fate':rollFate();break;
+    case 'useFate':{const s=state.fate&&state.fate[Number(t.dataset.i)];if(!s)break;
+      if(!v){showStamp({big:'?',tag:'缺人',cls:'bad',title:'先在「调查员」里建一张人物卡',detail:''},false);break}
+      if(!t.dataset.armed){t.dataset.armed='1';t.textContent='确认';setTimeout(()=>{if(t.isConnected){delete t.dataset.armed;t.textContent='用'}},3000);break}
+      const c={};CHARS.forEach(x=>c[x[0]]=s[x[0]]);v.chars=c;v.luck=s.luck;const d=derived(v);v.hp=v.hpMax=d.hp;v.mp=v.mpMax=d.mp;v.san=c.POW;saveInv();
+      pushLog({who,title:'天命骰 选用第 '+(Number(t.dataset.i)+1)+' 组',big:String(Object.values(c).reduce((a,x)=>a+x,0)),tag:'属性合计',cls:'',detail:CHARS.map(x=>x[1]+c[x[0]]).join(' ')+' 幸运'+s.luck});render();break}
+    case 'addCamp':{const nid=uid();store.data.campaign[nid]={title:'',status:'进行中',created:Date.now()};save('campaign',nid);state.ui.camp=nid;state.ui.jtab='info';render();const f=$('#main input[data-col="campaign"][data-id="'+nid+'"][data-f="title"]');if(f)f.focus();break}
+    case 'openCamp':state.ui.camp=state.ui.camp===t.dataset.id?'':t.dataset.id;state.ui.iedit='';render();break;
+    case 'jtab':state.ui.jtab=t.dataset.p;render();break;
+    case 'delCamp':if(t.dataset.armed){const cid=t.dataset.id;for(const c of ['sessions','clues','npcs','quests','intel'])for(const k of Object.keys(store.data[c]))if((store.data[c][k].camp||'main')===cid)removeDoc(c,k);removeDoc('campaign',cid);state.ui.camp=null;render()}else{t.dataset.armed='1';t.textContent='会连同里面的任务、情报和记录一起删除，再点确认';setTimeout(()=>{if(t.isConnected){delete t.dataset.armed;t.textContent='删除这个团'}},4000)}break;
+    case 'addQuest':{const nid=uid(),curq=store.data.quests[state.ui.quest];store.data.quests[nid]={camp:state.ui.camp,title:'',group:(curq&&curq.group)||'主线任务',status:'进行中',date:today(),goals:[],body:'',created:Date.now()};save('quests',nid);state.ui.quest=nid;render();const f=$('#main .qtitle');if(f)f.focus();break}
+    case 'selQuest':state.ui.quest=t.dataset.id;render();break;
+    case 'qGroup':{const k=state.ui.camp+'|'+t.dataset.g;state.ui.qshut[k]=!state.ui.qshut[k];render();break}
+    case 'goalAdd':{const q=store.data.quests[state.ui.quest];if(!q)break;q.goals=q.goals||[];q.goals.push({t:''});save('quests',state.ui.quest);render();const xs=$$('#main .goal input[type=text]');if(xs.length)xs[xs.length-1].focus();break}
+    case 'goalDel':{const q=store.data.quests[state.ui.quest];if(!q)break;q.goals.splice(Number(t.dataset.i),1);save('quests',state.ui.quest);render();break}
+    case 'addIntel':{const nid=uid();store.data.intel[nid]={camp:state.ui.camp,title:'',cat:state.ui.icat||'未分类',place:state.ui.iplace||'',date:today(),body:'',created:Date.now()};save('intel',nid);state.ui.iedit=nid;render();const f=$('#main .ititle-in');if(f)f.focus();break}
+    case 'editIntel':state.ui.iedit=t.dataset.id;render();{const f=$('#main .iedit textarea');if(f&&t.dataset.id)f.focus()}break;
+    case 'icat':state.ui.icat=t.dataset.c;render();break;
+    case 'iplace':state.ui.iplace=t.dataset.c;render();break;
+    case 'pane':state.ui.pane=t.dataset.p;render();break;
+    case 'toggleJob':{normInv(v);const k=t.dataset.k;v.skills[k]=v.skills[k]||{};if(v.skills[k].job)delete v.skills[k].job;else v.skills[k].job=true;saveInv();t.classList.toggle('on',!!v.skills[k].job);t.setAttribute('aria-pressed',String(!!v.skills[k].job));break}
+    case 'toggleJobC':{const c=v.custom[Number(t.dataset.i)];if(c.job)delete c.job;else c.job=true;saveInv();t.classList.toggle('on',!!c.job);t.setAttribute('aria-pressed',String(!!c.job));break}
+    case 'markJob':{const oc=occOf(v);if(!oc)break;normInv(v);let cnt=0;const txt=String(oc.sk||'').replace(/社交技能（[^）]*）/g,'');
+      SKILLS.forEach(s=>{const k=s[0],re=JOBRE[k]||new RegExp(s[1].replace(/（.*$/,''));if(k==='credit'||re.test(txt)){v.skills[k]=v.skills[k]||{};if(!v.skills[k].job){v.skills[k].job=true;cnt++}}});
+      saveInv();state.ui.pane='skills';state.ui.skq='';render();showStamp({big:String(cnt),tag:'已标出',cls:'',who,title:'本职技能',detail:'按职业说明自动匹配。社交技能、「任意」和「或」的选项请自己核对后手动点 ★。'},false);break}
+    case 'qty':{const g=v.gear[Number(t.dataset.i)];g.qty=Math.max(0,n(g.qty)+Number(t.dataset.d));saveInv();const inp=$('input[type=number]',t.parentElement);if(inp)inp.value=g.qty;t.closest('.grow-row').classList.toggle('zero',g.qty===0);break}
+    case 'gearPickOld':{const x=WIKI[Number(t.dataset.i)];if(!x||!v)break;const g=gearInfo(x,v.era==='现代'?'现代':'1920s');v.gear=v.gear||[];const ex=v.gear.find(r=>r.name===g.name);if(ex)ex.qty=n(ex.qty)+1;else v.gear.push({name:g.name,qty:1,val:g.val,note:g.note});saveInv();render();const gq=$('#gearQ');if(gq)gq.focus();break}
+    case 'newDay':v.sanDay=0;saveInv();afterInvEdit(null);break;
+    case 'addRow':{const key=t.dataset.key;v[key]=v[key]||[];v[key].push(key==='gear'?{qty:1}:{});saveInv();render();const ds=$$('#main [data-act="delRow"][data-key="'+key+'"]');if(ds.length)$('input[type=text]',ds[ds.length-1].parentElement).focus();break}
+    case 'delRow':v[t.dataset.key].splice(Number(t.dataset.i),1);saveInv();render();break;
+    case 'addWpnPick':{const nm=$('#wpnPick').value.trim();const x=nm&&(WIKI.find(x=>x.t==='武器'&&x.n===nm)||WIKI.find(x=>x.t==='武器'&&x.n.includes(nm)));if(!x){$('#wpnPick').focus();break}addWpn(v,x);saveInv();render();break}
+    case 'addWpnWiki':{if(!v)break;const x=WIKI.find(x=>x.t==='武器'&&x.n===t.dataset.n);if(!x)break;addWpn(v,x);saveInv();t.textContent='已加入';break}
+    case 'setOcc':{if(!v)break;v.occupation=t.dataset.n;saveInv();t.textContent='已设置';renderTrayWho();break}
+    case 'wcat':state.ui.wcat=t.dataset.c;state.ui.wmax=100;if(!t.dataset.keepq)state.ui.wq='';render();window.scrollTo(0,0);break;
+    case 'wfClear':state.ui.wf[state.ui.wcat]={};render();break;
+    case 'wera':state.ui.wera=t.dataset.c;state.ui.wmax=60;render();break;
+    case 'wroll':{const pool=WIKI.filter(x=>x.t===t.dataset.t&&(!t.dataset.c||x.cat===t.dataset.c));if(!pool.length)break;const r=rnd(pool.length),x=pool.find(y=>y.no===r)||pool[r-1];pushLog({who:'',title:(t.dataset.c||t.dataset.t)+(pool.length===10?' 1D10':' D100'),big:String(r),tag:x.n,cls:'crit',detail:x.n+(x.en?'（'+x.en+'）':'')+'：'+x.d});break}
+    case 'wmore':state.ui.wmax=(state.ui.wmax||100)+100;renderWiki();break;
+    case 'refcat':state.ui.refcat=t.dataset.c;render();break;
+    case 'addSession':{const nid=uid();store.data.sessions[nid]={camp:state.ui.camp,date:today(),title:'',body:'',created:Date.now()};save('sessions',nid);render();const f=$('#main input[data-col="sessions"][data-id="'+nid+'"][data-f="title"]');if(f)f.focus();break}
+    case 'addClue':{const nid=uid();store.data.clues[nid]={camp:state.ui.camp,text:'',created:Date.now()};save('clues',nid);render();const f=$('#main input[data-col="clues"][data-id="'+nid+'"][data-f="text"]');if(f)f.focus();break}
+    case 'addNpc':{const nid=uid();store.data.npcs[nid]={camp:state.ui.camp,name:'',role:'',state:'在场',note:'',created:Date.now()};save('npcs',nid);render();const f=$('#main input[data-col="npcs"][data-id="'+nid+'"][data-f="name"]');if(f)f.focus();break}
+    case 'del':if(t.dataset.armed){removeDoc(t.dataset.col,t.dataset.id);render()}else{t.dataset.armed='1';t.dataset.old=t.textContent;t.textContent='确认删除';setTimeout(()=>{if(t.isConnected){delete t.dataset.armed;t.textContent=t.dataset.old}},3000)}break;
+  }
+});
+$('#chkGo').addEventListener('click',()=>{const v=cur();rollCheck($('#chkTarget').value,$('#chkLabel').value.trim(),'')});
+$('#chkTarget').addEventListener('keydown',e=>{if(e.key==='Enter')$('#chkGo').click()});
+$('#exprGo').addEventListener('click',()=>{const s=$('#expr').value.trim();if(s)rollExpr(s)});
+$('#expr').addEventListener('keydown',e=>{if(e.key==='Enter')$('#exprGo').click()});
+$('#sanGo').addEventListener('click',rollSan);
+$('#acPop').addEventListener('pointerdown',e=>{const b=e.target.closest('[data-ac]');if(b){e.preventDefault();acPick(Number(b.dataset.ac))}});
+document.addEventListener('focusout',e=>{if(e.target===AC.el)setTimeout(()=>{if(document.activeElement!==AC.el)acHide()},150)});
+document.addEventListener('focusin',e=>{const el=e.target;if(el.dataset&&/^(gear|assetList|weapons)\.\d+\.name$/.test(el.dataset.f||'')&&el.value&&cur())acShow(el)});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&AC.el)acHide();else if(e.key==='Enter'&&AC.el&&e.target===AC.el&&AC.items.length){e.preventDefault();acPick(0)}});
+$('#whoSel').addEventListener('change',e=>{if(store.data.investigators[e.target.value]){state.sel=e.target.value;state.ui.exp='';render()}});
+$('#d3on').addEventListener('change',e=>{D3.on=e.target.checked;try{localStorage.setItem('coc-keeper-3d',D3.on?'1':'0')}catch(err){}if(!D3.on&&D3.box)try{D3.box.clear()}catch(err){}});
+$('#logClear').addEventListener('click',()=>{state.log=[];try{localStorage.removeItem(LOGKEY)}catch(e){}renderLog()});
+$('#toast').addEventListener('click',()=>{$('#toast').hidden=true;setFloat(true)});
+$('#floatBtn').addEventListener('click',()=>setFloat(true));
+$('#floatHide').addEventListener('click',()=>setFloat(false));
+addEventListener('resize',applyFloat);
+(()=>{const h=$('#floatHead'),t=$('#tray');let d=null;
+  h.addEventListener('pointerdown',e=>{if(e.target.closest('button'))return;const r=t.getBoundingClientRect();d={dx:e.clientX-r.left,dy:e.clientY-r.top};h.setPointerCapture(e.pointerId)});
+  h.addEventListener('pointermove',e=>{if(!d)return;FL.pos={x:e.clientX-d.dx,y:e.clientY-d.dy};applyFloat()});
+  const end=()=>{d=null};h.addEventListener('pointerup',end);h.addEventListener('pointercancel',end)})();
+function route(){const h=location.hash.slice(1);state.tab=['dice','sheets','rules','wiki','journal','links'].includes(h)?h:'sheets';render();}
+addEventListener('hashchange',route);
+
+/* ---------- 启动 ---------- */
+function start(saved){
+  if(saved&&typeof saved==='object'){if(saved.sel)state.sel=saved.sel;if(Array.isArray(saved.log)&&saved.log.length)state.log=saved.log;if(Array.isArray(saved.fate))state.fate=saved.fate}
+  route();renderLog();renderBp();if(state.log[0])showStamp(state.log[0],false);
+  if(window.claude&&typeof window.claude.use==='function'){
+    store.mode='connecting';setStatus();
+    const slowT=setTimeout(()=>{if(store.mode==='connecting'&&!store.db){store.slow=true;setStatus()}},10000);
+    Promise.resolve().then(()=>window.claude.use('db')).then(db=>{clearTimeout(slowT);if(db)startCloud(db);else{store.mode='local';setStatus()}},()=>{clearTimeout(slowT);store.mode='local';setStatus()});
+  }else setStatus();
+}
+fetch('wiki.json').then(r=>r.json()).then(a=>{a.forEach(x=>{x._s=Object.values(x).join(' ').toLowerCase()});WIKI=a;wikiPrep();$('#occList').innerHTML=[...new Set(a.filter(x=>x.t==='职业').map(x=>x.n))].map(x=>'<option value="'+esc(x)+'">').join('');$('#wpnList').innerHTML=a.filter(x=>x.t==='武器').map(x=>'<option value="'+esc(x.n)+'">').join('');requestRender()}).catch(()=>{WIKI_ERR=true;requestRender()});
+try{window.claude?.hot?.snapshot?.(()=>({sel:state.sel,log:state.log.slice(0,30),fate:state.fate||[]}))}catch(e){}
+if(window.claude?.hot?.ready)window.claude.hot.ready(start);else start(window.claude?.hot?.data??{});
+</script>
+<script type="module">
+// 3D 骰子：@3d-dice/dice-box 1.1.4（MIT），文件在 dice-box/ 目录。加载失败时页面照常用即时出数。
+try{
+  const {default:DiceBox}=await import('./dice-box/dice-box.es.min.js');
+  const box=new DiceBox({id:'dice3d-canvas',container:'#dice3d',assetPath:'assets/',origin:new URL('dice-box/',document.baseURI).href,theme:'default',themeColor:'#1E3A5C',scale:5,settleTimeout:4000});
+  await box.init();
+  window.__d3(box);
+}catch(e){console.warn('3D dice unavailable',e)}
+</script>
+</body>
+</html>
