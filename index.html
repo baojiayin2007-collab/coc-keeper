@@ -352,15 +352,15 @@ nav.tabs a{padding:8px 8px 6px;margin-right:6px}
 .floathead .btn:hover{background:var(--paper)!important;color:var(--ink)!important;border-color:var(--paper)!important}
 }
 
-/* ---- 主按钮与删除悬停时保持原色；选中的名片和展开的团标题用深蓝 ---- */
-.btn.pri:hover,#floatBtn:hover{background:var(--accent)!important;border-color:var(--accent)!important;color:var(--on-accent)!important}
-.btn.danger:hover{background:transparent!important;color:var(--bad)!important;border-color:var(--bad)!important}
-.btn.ghost.danger:hover{border-color:transparent!important}
-.rc[aria-pressed="true"],.rc[aria-pressed="true"]:hover,.camp.open .camphead,.camp.open .camphead:hover{background:var(--accent)!important;color:var(--on-accent)!important;border-color:var(--accent)!important}
-.rc[aria-pressed="true"] *,.camp.open .camphead *{color:var(--on-accent)!important}
-.rc[aria-pressed="true"] .pill,.camp.open .camphead .pill{background:transparent!important;border-color:var(--on-accent)!important}
-.rc[aria-pressed="true"] .bar{background:rgba(243,235,221,.25)}
-.rc[aria-pressed="true"] .bar.san i{background:var(--on-accent)}
+/* ---- 悬停配色：主按钮、调查员名片、团标题栏为深蓝；删除键为红底 ---- */
+@media (hover:hover){
+.btn.pri:hover,#floatBtn:hover,.rc:hover,.camphead:hover{background:var(--accent)!important;border-color:var(--accent)!important;color:var(--on-accent)!important}
+.rc:hover *,.camphead:hover *{color:var(--on-accent)!important}
+.rc:hover .pill,.camphead:hover .pill{background:transparent!important;border-color:var(--on-accent)!important}
+.rc:hover .bar{background:rgba(243,235,221,.25)}
+.rc:hover .bar.san i{background:var(--on-accent)}
+.btn.danger:hover,.btn.ghost.danger:hover{background:var(--bad)!important;border-color:var(--bad)!important;color:var(--on-accent)!important}
+}
 </style>
 </head>
 <body data-tab="sheets">
