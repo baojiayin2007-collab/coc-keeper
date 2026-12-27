@@ -361,6 +361,20 @@ nav.tabs a{padding:8px 8px 6px;margin-right:6px}
 .rc:hover .bar.san i{background:var(--on-accent)}
 .btn.danger:hover,.btn.ghost.danger:hover{background:var(--bad)!important;border-color:var(--bad)!important;color:var(--on-accent)!important}
 }
+
+/* ---- 头像 ---- */
+.avatar{width:76px;height:76px;border:1px solid var(--line);background:var(--sunk);padding:0;cursor:pointer;flex:none;display:grid;place-items:center;font-family:var(--f-small);font-size:12px;line-height:1.3;color:var(--muted);overflow:hidden;align-self:center}
+.avatar:hover{border-color:var(--accent);outline:2px solid var(--accent)}
+.avatar img{width:100%;height:100%;object-fit:cover;display:block}
+.rc .rav{width:30px;height:30px;object-fit:cover;vertical-align:middle;margin-right:8px;border:1px solid var(--line)}
+.sheethead>header{align-items:center}
+
+/* ---- 技能表列标题：和下面的列一一对齐，有几栏就显示几个 ---- */
+.skheads{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,430px),1fr));gap:0 22px;height:26px;overflow:hidden;border-bottom:2px solid var(--ink)}
+.sk.skh{border-bottom:0;height:26px;padding:0;font-family:var(--f-small);font-size:12px;font-weight:700;color:var(--ink2);letter-spacing:.04em}
+.sk.skh>span{text-align:center;white-space:nowrap}
+.sk.skh>span:nth-child(3){text-align:left}
+.sk.skh .tot{text-align:right;font-size:11px;color:var(--ink2)}
 </style>
 </head>
 <body data-tab="sheets">
@@ -445,6 +459,7 @@ nav.tabs a{padding:8px 8px 6px;margin-right:6px}
   </aside>
 </div>
 <datalist id="occList"></datalist><datalist id="wpnList"></datalist>
+<input type="file" id="avatarFile" accept="image/*" hidden>
 <div id="toast" hidden></div>
 <div id="acPop" class="gres" hidden></div>
 <button class="btn pri" type="button" id="floatBtn" aria-label="显示骰盘悬浮窗">骰盘</button>
@@ -653,6 +668,7 @@ function exampleInv(){const v=newInv();Object.assign(v,{name:'埃莉诺·格雷�
   weapons:[{id:uid(),name:'徒手格斗',skill:'斗殴',pct:25,dmg:'1D3+DB',range:'接触',imp:'×',rof:'1'},{id:uid(),name:'.32 左轮手枪',skill:'手枪',pct:35,dmg:'1D8',range:'15码',imp:'√',rof:'1(3)',ammo:'6',mal:'100'}],
   bg:{belief:{t:'真相必须见报。'},people:{t:'三年前失踪的弟弟托马斯。',k:true}},
   gear:[{name:'记者证',qty:1},{name:'柯达相机',qty:1,note:'挂在脖子上'},{name:'胶卷',qty:3},{name:'速记本',qty:1},{name:'手电筒',qty:1}],cash:'$12',story:'《阿卡姆广告人报》的调查记者。弟弟三年前在密斯卡托尼克河谷失踪，至今没有下落。'});return v}
+const avatarOf=v=>typeof v.avatar==='string'&&/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+\/=]+$/.test(v.avatar)?v.avatar:'';
 function invList(){return Object.entries(store.data.investigators).map(([id,v])=>({id,v})).sort((a,b)=>n(a.v.created)-n(b.v.created))}
 function cur(){return state.sel&&store.data.investigators[state.sel]?store.data.investigators[state.sel]:null}
 function skBase(v,k){const b=SK[k].base;const c=v.chars||{};return b==='dex'?Math.floor(n(c.DEX)/2):b==='edu'?n(c.EDU):b}
@@ -705,7 +721,7 @@ function renderTrayWho(){
 function rosterHTML(){
   return invList().map(({id,v})=>{const d=derived(v),fl=v.flags||{};
     return `<button type="button" class="rc" data-act="sel" data-id="${esc(id)}" aria-pressed="${id===state.sel}">
-      <span class="nm">${esc(v.name||'未命名调查员')}</span><span class="oc">${esc(v.occupation||'职业未填')}${v.player?' · '+esc(v.player):''}</span>
+      <span class="nm">${avatarOf(v)?`<img class="rav" src="${avatarOf(v)}" alt="">`:''}${esc(v.name||'未命名调查员')}</span><span class="oc">${esc(v.occupation||'职业未填')}${v.player?' · '+esc(v.player):''}</span>
       <span class="mini"><span>HP</span><span class="bar hp"><i style="width:${pct(n(v.hp),n(v.hpMax))}%"></i></span><span>${n(v.hp)}/${n(v.hpMax)}</span>
       <span>SAN</span><span class="bar san"><i style="width:${pct(n(v.san),99)}%"></i></span><span>${n(v.san)}</span>
       <span>MP</span><span class="bar mp"><i style="width:${pct(n(v.mp),n(v.mpMax))}%"></i></span><span>${n(v.mp)}/${n(v.mpMax)}</span>
@@ -757,7 +773,7 @@ function viewSheets(){
   const f=(k,lab,type,more)=>`<label class="field"><span class="label">${lab}</span><input type="${type||'text'}" ${b('investigators',id,k,(type==='number'?'data-num ':'')+(more||''))} value="${esc(v[k]??'')}"></label>`;
   const head=`<section class="roster" id="roster">${rosterHTML()}</section>${tools}
   <section class="card sheethead">
-    <header><h2>${esc(v.name||'未命名调查员')}</h2><span class="muted small" id="headOcc">${esc(v.occupation||'')}</span><span class="sp"></span><button class="btn sm" data-act="randChars">随机属性</button><button class="btn sm" data-act="expPdf">导出 PDF</button><button class="btn sm" data-act="exportInv">复制人物卡</button><button class="btn sm danger" data-act="delInv">删除</button></header>
+    <header><button type="button" class="avatar" data-act="avatarPick" title="点这里上传或更换头像" aria-label="上传或更换头像">${avatarOf(v)?`<img src="${avatarOf(v)}" alt="">`:'<span>上传<br>头像</span>'}</button><h2>${esc(v.name||'未命名调查员')}</h2><span class="muted small" id="headOcc">${esc(v.occupation||'')}</span><span class="sp"></span>${avatarOf(v)?'<button class="btn sm" data-act="avatarDel">移除头像</button>':''}<button class="btn sm" data-act="randChars">随机属性</button><button class="btn sm" data-act="expPdf">导出 PDF</button><button class="btn sm" data-act="exportInv">复制人物卡</button><button class="btn sm danger" data-act="delInv">删除</button></header>
     ${state.ui.exp?`<div><label class="label" for="expText">复制没成功，请手动全选复制下面的内容</label><textarea id="expText" rows="3" readonly>${esc(state.ui.exp)}</textarea></div>`:''}
     <div class="vitals" id="vitals">${vitalsHTML(id,v)}</div>
     <div class="row small"><span id="sanDay">${sanDayHTML(v)}</span><button type="button" class="btn sm" data-act="newDay">新的一天</button><span class="sp grow"></span>${FLAGS.map(x=>`<button type="button" class="pill ${fl[x[0]]?'on':''} ${x[2]||''}" data-act="flag" data-k="${x[0]}" aria-pressed="${!!fl[x[0]]}">${x[1]}</button>`).join('')}</div>
@@ -776,7 +792,8 @@ function viewSheets(){
     body=`<section class="card"><header><h3>技能</h3><span class="sp"></span><button class="btn sm" data-act="growth">幕间成长检定</button></header>
       <div class="budget" id="budget">${budgetHTML(v)}</div>
       <div class="row"><input class="grow" type="search" id="skq" placeholder="筛选技能，例如 侦查 / spot" value="${esc(state.ui.skq)}" aria-label="筛选技能"><label class="row small" for="skOnly" style="gap:4px"><input type="checkbox" id="skOnly"${state.ui.skOnly?' checked':''}>只看加过点的</label></div>
-      <p class="small muted">每行依次是：成长标记、★本职、技能名与初始值、职业点、兴趣点、成长、成功率（普通 半值/五分之一）。</p>
+      <p class="small muted">「标」是成长标记，检定成功会自动勾上；「★」点亮表示本职技能。技能名后的小数字是初始值，成功率 = 初始 + 职业 + 兴趣 + 成长。</p>
+      <div class="skheads" aria-hidden="true">${[0,1,2,3].map(()=>'<div class="sk skh"><span title="成长标记">标</span><span title="本职技能">★</span><span>技能 <small>初始</small></span><span>职业</span><span>兴趣</span><span>成长</span><span class="tot">成功率 半/五分</span><span class="btn sm" style="visibility:hidden">掷</span></div>').join('')}</div>
       <div class="skills" id="skills">${SKILLS.map(s=>skillRow(id,v,s[0])).join('')}${custom}</div>
       <div class="row"><button class="btn sm" data-act="addCustom">＋ 自定义技能（更多专攻、格斗或射击分支等）</button></div></section>`;
   }else if(pane==='combat'){
@@ -1067,7 +1084,7 @@ function sheetSections(v){
   const cols=3,per=Math.ceil(sk.length/cols),skCols=[];for(let i=0;i<cols;i++)skCols.push(`<table class="psk"><thead><tr><th></th><th>技能</th><th>成功率</th><th>困难</th><th>极难</th><th>成长</th></tr></thead><tbody>${sk.slice(i*per,(i+1)*per).map(skRow).join('')}</tbody></table>`);
   const rows=(arr,heads,keys)=>arr&&arr.some(r=>keys.some(k=>r[k]))?`<table class="pt"><thead><tr>${heads.map(h=>`<th>${h}</th>`).join('')}</tr></thead><tbody>${arr.filter(r=>keys.some(k=>r[k])).map(r=>`<tr>${keys.map(k=>`<td>${e(r[k]??'')}</td>`).join('')}</tr>`).join('')}</tbody></table>`:'<p class="pm">（无）</p>';
   const S=[];
-  S.push(`<div class="phead"><div><h1>${e(v.name||'未命名调查员')}</h1><p>${e([v.occupation,v.era||'1920s'].filter(Boolean).join(' · '))}</p></div><div class="pgrid4">${kv('玩家',v.player)}${kv('年龄',v.age)}${kv('性别',v.sex)}${kv('住地',v.home)}${kv('故乡',v.birthplace)}${kv('信用评级',w.cr)}${kv('生活水平',w.level)}${kv('现金',v.cash||w.cash)}</div></div>
+  S.push(`<div class="phead"><div>${avatarOf(v)?`<img class="pav" src="${avatarOf(v)}" alt="">`:''}<h1>${e(v.name||'未命名调查员')}</h1><p>${e([v.occupation,v.era||'1920s'].filter(Boolean).join(' · '))}</p></div><div class="pgrid4">${kv('玩家',v.player)}${kv('年龄',v.age)}${kv('性别',v.sex)}${kv('住地',v.home)}${kv('故乡',v.birthplace)}${kv('信用评级',w.cr)}${kv('生活水平',w.level)}${kv('现金',v.cash||w.cash)}</div></div>
     <h2>属性</h2><div class="pattr">${CHARS.map(([k,cn])=>`<div><span>${cn} ${k}</span><b>${n(c[k])}</b><i>${hf(n(c[k]))}</i></div>`).join('')}<div><span>幸运</span><b>${n(v.luck)}</b><i>${hf(n(v.luck))}</i></div></div>
     <div class="pgrid4">${kv('生命 HP',n(v.hp)+' / '+n(v.hpMax))}${kv('理智 SAN',n(v.san)+' / '+d.sanMax)}${kv('魔法 MP',n(v.mp)+' / '+n(v.mpMax))}${kv('移动 MOV',d.mov)}${kv('伤害加值',d.db==='0'?'无':d.db)}${kv('体格',d.build)}${kv('闪避',skVal(v,'dodge'))}${kv('护甲',[v.armor,v.armorNote].filter(x=>x!==undefined&&x!=='').join(' ')||'无')}</div>
     ${Object.keys(v.flags||{}).length?`<p class="pm">当前状态：${FLAGS.filter(f=>v.flags[f[0]]).map(f=>f[1]).join('、')}</p>`:''}`);
@@ -1087,7 +1104,7 @@ function sheetSections(v){
 }
 const PRCSS=`.pr{width:794px;box-sizing:border-box;padding:28px 34px;background:#fff;color:#0B0D10;font:13px/1.5 "STZhongsong","华文中宋","Noto Serif SC","Songti SC","SimSun",serif}
 .pr *{box-sizing:border-box;margin:0}.pr h1{font-size:30px;line-height:1.1}.pr h2{font-size:16px;border-top:3px solid #0B0D10;padding-top:6px;margin:0 0 8px}
-.pr .phead{display:grid;grid-template-columns:1fr 1.25fr;gap:16px;align-items:end;margin-bottom:14px}.pr .phead p{color:#3F474F;margin-top:4px}
+.pr .phead{display:grid;grid-template-columns:1fr 1.25fr;gap:16px;align-items:end;margin-bottom:14px}.pr .phead p{color:#3F474F;margin-top:4px}.pr .pav{width:92px;height:92px;object-fit:cover;float:left;margin-right:12px;border:1px solid #0B0D10}
 .pr .pgrid4{display:grid;grid-template-columns:repeat(4,1fr);gap:4px 12px;margin-bottom:8px}.pr .pkv{display:flex;justify-content:space-between;gap:6px;border-bottom:1px solid #857B6A;padding:2px 0}.pr .pkv span{color:#59616A;font-size:11.5px}
 .pr .pattr{display:grid;grid-template-columns:repeat(9,1fr);gap:6px;margin-bottom:10px}.pr .pattr div{border:1px solid #0B0D10;padding:4px 2px;text-align:center}.pr .pattr span{display:block;font-size:10.5px;color:#3F474F}.pr .pattr b{display:block;font-size:22px;line-height:1.15}.pr .pattr i{font-style:normal;font-size:10.5px;color:#59616A}
 .pr .pskwrap{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;align-items:start}.pr table{border-collapse:collapse;width:100%}.pr th{font-size:10.5px;color:#59616A;font-weight:400;text-align:left;border-bottom:2px solid #0B0D10;padding:2px 3px}.pr td{border-bottom:1px solid #D9D0BF;padding:2px 3px;font-size:12px;vertical-align:top}
@@ -1327,6 +1344,8 @@ document.addEventListener('click',e=>{
     case 'icat':state.ui.icat=t.dataset.c;render();break;
     case 'iplace':state.ui.iplace=t.dataset.c;render();break;
     case 'expPdf':runExport(t,exportPdf);break;
+    case 'avatarPick':$('#avatarFile').click();break;
+    case 'avatarDel':delete v.avatar;saveInv();render();break;
     case 'bkMake':packSave().then(c=>{state.ui.bkCode=c;render()});break;
     case 'bkCopy':case 'bkCopyLink':{const txt=act==='bkCopy'?state.ui.bkCode:location.origin+location.pathname+'#s='+state.ui.bkCode;const lab=t.textContent,ok=()=>{t.textContent='已复制';setTimeout(()=>{if(t.isConnected)t.textContent=lab},1500)},bad=()=>{const x=$('#bkOut');if(x){x.value=txt;x.focus();x.select()}t.textContent='复制没成功，请手动全选复制上面的文字'};try{navigator.clipboard.writeText(txt).then(ok,bad)}catch(err){bad()}break}
     case 'bkCheck':state.ui.bkIn=($('#bkIn')||{}).value||state.ui.bkIn;bkCheck();break;
@@ -1363,6 +1382,13 @@ $('#chkTarget').addEventListener('keydown',e=>{if(e.key==='Enter')$('#chkGo').cl
 $('#exprGo').addEventListener('click',()=>{const s=$('#expr').value.trim();if(s)rollExpr(s)});
 $('#expr').addEventListener('keydown',e=>{if(e.key==='Enter')$('#exprGo').click()});
 $('#sanGo').addEventListener('click',rollSan);
+$('#avatarFile').addEventListener('change',e=>{
+  const f=e.target.files&&e.target.files[0],v=cur(),id=state.sel;e.target.value='';if(!f||!v)return;
+  const url=URL.createObjectURL(f),img=new Image();
+  img.onload=()=>{const S=240,c=document.createElement('canvas');c.width=c.height=S;const k=Math.max(S/img.width,S/img.height),w=img.width*k,h=img.height*k;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,S,S);x.drawImage(img,(S-w)/2,(S-h)/2,w,h);URL.revokeObjectURL(url);v.avatar=c.toDataURL('image/jpeg',0.82);save('investigators',id);render()};
+  img.onerror=()=>{URL.revokeObjectURL(url);showStamp({big:'?',tag:'读不了',cls:'bad',title:'这个文件不是能识别的图片',detail:'换一张 JPG 或 PNG 再试。'},false)};
+  img.src=url;
+});
 $('#acPop').addEventListener('pointerdown',e=>{const b=e.target.closest('[data-ac]');if(b){e.preventDefault();acPick(Number(b.dataset.ac))}});
 document.addEventListener('focusout',e=>{if(e.target===AC.el)setTimeout(()=>{if(document.activeElement!==AC.el)acHide()},150)});
 document.addEventListener('focusin',e=>{const el=e.target;if(el.dataset&&/^(gear|assetList|weapons)\.\d+\.name$/.test(el.dataset.f||'')&&el.value&&cur())acShow(el)});
