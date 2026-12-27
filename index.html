@@ -354,6 +354,7 @@ body[data-tab="dice"] #tray .stampbox,body[data-tab="dice"] #tray #d3wrap{grid-c
   <a href="#wiki">百科</a>
   <a href="#journal">进度</a>
   <a href="#links">资料</a>
+  <a href="#backup">存档</a>
 </nav>
 
 <div class="shell">
@@ -572,7 +573,7 @@ function judge(roll,t){
 const KEY='coc-keeper-v1',LOGKEY='coc-keeper-log-v1';
 const COLS=['investigators','sessions','clues','npcs','campaign','quests','intel'];
 const store={data:{investigators:{},sessions:{},clues:{},npcs:{},campaign:{},quests:{},intel:{}},pending:{},inflight:{},db:null,ready:{},mode:'local',blocked:false,slow:false,retries:0};
-const state={tab:'sheets',sel:null,bp:0,log:[],ui:{skq:'',skOnly:false,refq:'',refcat:'',imp:false,exp:'',pane:'main',wq:'',wcat:'',wera:'',wmax:100,wf:{},gq:'',camp:null,jtab:'quests',quest:null,qshut:{},icat:'',iplace:'',iq:'',iedit:''}};
+const state={tab:'sheets',sel:null,bp:0,log:[],ui:{skq:'',skOnly:false,refq:'',refcat:'',imp:false,exp:'',pane:'main',wq:'',wcat:'',wera:'',wmax:100,wf:{},gq:'',bkCode:'',bkIn:'',bkMsg:'',bkPending:null,bkAuto:false,camp:null,jtab:'quests',quest:null,qshut:{},icat:'',iplace:'',iq:'',iedit:''}};
 try{const m=JSON.parse(localStorage.getItem(KEY)||'null');if(m&&m.data){for(const c of COLS)if(m.data[c]&&typeof m.data[c]==='object')store.data[c]=m.data[c];store.pending=m.pending||{}}}catch(e){}
 try{const l=JSON.parse(localStorage.getItem(LOGKEY)||'null');if(Array.isArray(l))state.log=l.slice(0,60)}catch(e){}
 let persistT,pumpT;
@@ -663,9 +664,10 @@ function render(){
   const list=invList();if(!cur())state.sel=list.length?list[0].id:null;
   const m=$('#main');
   const view=state.tab==='dice'?'sheets':state.tab;
-  m.innerHTML=view==='rules'?viewRules():view==='wiki'?viewWiki():view==='journal'?viewJournal():view==='links'?viewLinks():viewSheets();
+  m.innerHTML=view==='backup'?viewBackup():view==='rules'?viewRules():view==='wiki'?viewWiki():view==='journal'?viewJournal():view==='links'?viewLinks():viewSheets();
   if(view==='rules')filterRef();
   if(view==='wiki')renderWiki();
+  if(view==='backup'&&state.ui.bkAuto){state.ui.bkAuto=false;bkCheck()}
   if(view==='journal')filterIntel();
   if(view==='sheets')filterSkills();
   acHide();
@@ -1026,6 +1028,49 @@ function viewJournal(){
     return `<section class="card camp${open?' open':''}"><button type="button" class="camphead" data-act="openCamp" data-id="${esc(id)}" aria-expanded="${open}"><span class="muted">${open?'▾':'▸'}</span><span class="ctitle" data-camptitle="${esc(id)}">${esc(v.title||'未命名的团')}</span><span class="muted small">${esc([v.date,v.place].filter(Boolean).join(' · '))}</span><span class="sp"></span>${stPill(v.status==='已完结'?'已完成':v.status).replace('已完成','已完结')}<span class="pill">任务 ${act}/${qs.length}</span><span class="pill">情报 ${inCamp('intel',id).length}</span><span class="pill">团记录 ${inCamp('sessions',id).length}</span></button>
       ${open?`<div class="campbody"><div class="panes" role="tablist" style="border-top:0;padding-top:0">${JTABS.map(t=>`<button type="button" role="tab" aria-selected="${t[0]===tab}" data-act="jtab" data-p="${t[0]}">${t[1]}</button>`).join('')}</div>${tab==='info'?paneInfo(id,v):tab==='quests'?paneQuests(id):tab==='intel'?paneIntel(id):tab==='clues'?paneClues(id):paneNpcs(id)}</div>`:''}</section>`}).join('');
 }
+/* ---------- 存档导出与导入 ---------- */
+const b64u=bytes=>{let t='';for(let i=0;i<bytes.length;i+=0x8000)t+=String.fromCharCode.apply(null,bytes.subarray(i,i+0x8000));return btoa(t).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')};
+const unb64u=t=>{t=t.replace(/-/g,'+').replace(/_/g,'/');const bin=atob(t),a=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)a[i]=bin.charCodeAt(i);return a};
+async function packSave(){
+  const raw=new TextEncoder().encode(JSON.stringify({v:1,t:Date.now(),data:store.data}));
+  if(self.CompressionStream){try{const buf=await new Response(new Blob([raw]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer();return 'COC1z.'+b64u(new Uint8Array(buf))}catch(e){}}
+  return 'COC1r.'+b64u(raw);
+}
+async function unpackSave(text){
+  let t=String(text).trim();const k=t.indexOf('#s=');if(k>=0)t=t.slice(k+3);t=t.replace(/\s+/g,'');
+  const m=t.match(/^COC1([zr])\.([A-Za-z0-9_\-]+)$/);if(!m)throw new Error('fmt');
+  let bytes=unb64u(m[2]);
+  if(m[1]==='z'){if(!self.DecompressionStream)throw new Error('old');bytes=new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer())}
+  const o=JSON.parse(new TextDecoder().decode(bytes));if(!o||typeof o.data!=='object')throw new Error('fmt');return o;
+}
+const BKLAB={investigators:'调查员',campaign:'团',quests:'任务',intel:'情报',sessions:'团记录',clues:'线索',npcs:'NPC'};
+function bkCount(data){return Object.keys(BKLAB).map(c=>[BKLAB[c],Object.keys((data&&data[c])||{}).length]).filter(x=>x[1]).map(x=>x[0]+' '+x[1]).join('、')||'没有内容'}
+async function bkCheck(){
+  state.ui.bkPending=null;
+  try{const o=await unpackSave(state.ui.bkIn);state.ui.bkPending=o;state.ui.bkMsg=''}
+  catch(e){state.ui.bkMsg=e.message==='old'?'这个浏览器太旧，读不了压缩过的存档码。换用新版 Chrome、Edge 或 Safari。':'这不是有效的存档码或存档链接。请整段复制，不要漏掉开头的 COC1 和结尾。'}
+  render();
+}
+function bkApply(){
+  const o=state.ui.bkPending;if(!o)return;let cnt=0;
+  for(const c of COLS){const docs=o.data[c];if(!docs||typeof docs!=='object')continue;for(const id of Object.keys(docs)){if(!/^[A-Za-z0-9_\-.~:@+]{1,120}$/.test(id)||!docs[id]||typeof docs[id]!=='object'||Array.isArray(docs[id]))continue;store.data[c][id]=docs[id];save(c,id);cnt++}}
+  state.ui.bkPending=null;state.ui.bkIn='';state.ui.bkMsg='已导入 '+cnt+' 条记录。可以到「调查员」和「进度」里查看。';state.sel=null;state.ui.camp=null;render();
+}
+function viewBackup(){
+  const u=state.ui,pub=!(window.claude&&typeof window.claude.use==='function'),p=u.bkPending;
+  return `<section class="card"><header><h2>存档</h2><span class="small muted">把人物卡和团记录带到另一台电脑或另一个浏览器</span></header>
+    <p class="small">现在这里有：${esc(bkCount(store.data))}。</p></section>
+  <section class="card"><header><h3>导出</h3></header>
+    <div class="row"><button class="btn pri" data-act="bkMake">生成存档码</button>${u.bkCode?`<button class="btn" data-act="bkCopy">复制存档码</button>${pub?'<button class="btn" data-act="bkCopyLink">复制存档链接</button>':''}<span class="small muted">${Math.ceil(u.bkCode.length/1024)} KB</span>`:''}</div>
+    ${u.bkCode?`<textarea id="bkOut" rows="5" readonly aria-label="存档码">${esc(u.bkCode)}</textarea><p class="small muted">存档码就是全部数据本身，谁拿到都能导入，发出去之前想清楚。${pub?'存档链接是网址加存档码，对方点开就会进入导入确认；内容很多时链接会很长，聊天软件可能截断，这时改发存档码。':''}</p>`:'<p class="small muted">点「生成存档码」，把生成的一长串文字发到另一台电脑。</p>'}
+  </section>
+  <section class="card"><header><h3>导入</h3></header>
+    <label class="label" for="bkIn">把存档码或存档链接粘贴到这里</label>
+    <textarea id="bkIn" rows="4" placeholder="COC1z.……">${esc(u.bkIn)}</textarea>
+    <div class="row"><button class="btn pri" data-act="bkCheck">检查存档</button>${u.bkMsg?`<span class="small">${esc(u.bkMsg)}</span>`:''}</div>
+    ${p?`<div class="occbox"><p>存档里有：<b>${esc(bkCount(p.data))}</b>${p.t?'，导出于 '+esc(new Date(p.t).toLocaleString('zh-CN')):''}。</p><p class="small muted">导入是合并：存档里的条目会加进来；和现有条目是同一份的，以存档为准覆盖。现有的其他内容不会删除。</p><div class="row"><button class="btn pri" data-act="bkApply">确认导入</button><button class="btn" data-act="bkCancel">取消</button></div></div>`:''}
+  </section>`;
+}
 function viewLinks(){
   const L=(t,u,d)=>`<section class="card"><a href="${u}" target="_blank" rel="noopener">${t}</a><p class="small">${d}</p><p class="small muted num">${u.replace('https://','')}</p></section>`;
   return `<section class="card"><h2>资料与道具去哪找</h2><p>规则书和模组有版权，这里只列正规入口。本页「速查」里的内容是用自己的话写的摘要，够开团时翻查，但不能代替规则书。</p></section>
@@ -1120,6 +1165,7 @@ document.addEventListener('input',e=>{
   if(el.id==='skq'){state.ui.skq=el.value;filterSkills();return}
   if(el.id==='skOnly'){state.ui.skOnly=el.checked;filterSkills();return}
   if(el.id==='refq'){state.ui.refq=el.value;filterRef();return}
+  if(el.id==='bkIn'){state.ui.bkIn=el.value;return}
   if(el.id==='iq'){state.ui.iq=el.value;filterIntel();return}
   if(el.id==='wq'){state.ui.wq=el.value;state.ui.wmax=100;renderWiki();return}
   if(el.dataset.wf){const c=state.ui.wcat,f=el.dataset.wf;state.ui.wf[c]=state.ui.wf[c]||{};const arr=state.ui.wf[c][f]=(state.ui.wf[c][f]||[]).filter(x=>x!==el.value);if(el.checked)arr.push(el.value);state.ui.wmax=100;renderWiki();const cb=$('[data-act="wfClear"]');if(!cb)render();return}
@@ -1192,6 +1238,11 @@ document.addEventListener('click',e=>{
     case 'editIntel':state.ui.iedit=t.dataset.id;render();{const f=$('#main .iedit textarea');if(f&&t.dataset.id)f.focus()}break;
     case 'icat':state.ui.icat=t.dataset.c;render();break;
     case 'iplace':state.ui.iplace=t.dataset.c;render();break;
+    case 'bkMake':packSave().then(c=>{state.ui.bkCode=c;render()});break;
+    case 'bkCopy':case 'bkCopyLink':{const txt=act==='bkCopy'?state.ui.bkCode:location.origin+location.pathname+'#s='+state.ui.bkCode;const lab=t.textContent,ok=()=>{t.textContent='已复制';setTimeout(()=>{if(t.isConnected)t.textContent=lab},1500)},bad=()=>{const x=$('#bkOut');if(x){x.value=txt;x.focus();x.select()}t.textContent='复制没成功，请手动全选复制上面的文字'};try{navigator.clipboard.writeText(txt).then(ok,bad)}catch(err){bad()}break}
+    case 'bkCheck':state.ui.bkIn=($('#bkIn')||{}).value||state.ui.bkIn;bkCheck();break;
+    case 'bkApply':bkApply();break;
+    case 'bkCancel':state.ui.bkPending=null;render();break;
     case 'pane':state.ui.pane=t.dataset.p;render();break;
     case 'toggleJob':{normInv(v);const k=t.dataset.k;v.skills[k]=v.skills[k]||{};if(v.skills[k].job)delete v.skills[k].job;else v.skills[k].job=true;saveInv();t.classList.toggle('on',!!v.skills[k].job);t.setAttribute('aria-pressed',String(!!v.skills[k].job));break}
     case 'toggleJobC':{const c=v.custom[Number(t.dataset.i)];if(c.job)delete c.job;else c.job=true;saveInv();t.classList.toggle('on',!!c.job);t.setAttribute('aria-pressed',String(!!c.job));break}
@@ -1238,7 +1289,7 @@ addEventListener('resize',applyFloat);
   h.addEventListener('pointerdown',e=>{if(e.target.closest('button'))return;const r=t.getBoundingClientRect();d={dx:e.clientX-r.left,dy:e.clientY-r.top};h.setPointerCapture(e.pointerId)});
   h.addEventListener('pointermove',e=>{if(!d)return;FL.pos={x:e.clientX-d.dx,y:e.clientY-d.dy};applyFloat()});
   const end=()=>{d=null};h.addEventListener('pointerup',end);h.addEventListener('pointercancel',end)})();
-function route(){const h=location.hash.slice(1);state.tab=['dice','sheets','rules','wiki','journal','links'].includes(h)?h:'sheets';render();}
+function route(){let h=location.hash.slice(1);if(h.startsWith('s=')){state.ui.bkIn=h.slice(2);state.ui.bkAuto=true;h='backup';try{history.replaceState(null,'','#backup')}catch(e){}}state.tab=['dice','sheets','rules','wiki','journal','links','backup'].includes(h)?h:'sheets';render();}
 addEventListener('hashchange',route);
 
 /* ---------- 启动 ---------- */
