@@ -759,7 +759,12 @@ function budget(v){let o=0,i=0;for(const k of Object.keys(v.skills||{})){if(!SK[
 function budgetHTML(v){const bd=budget(v);const part=(lab,u,t)=>`<span>${lab} <b class="num ${u>t?'over':''}">${u}</b><span class="num muted"> / ${t}</span>${u>t?' <span class="pill on">超出 '+(u-t)+'</span>':u<t?' <span class="muted small">剩 '+(t-u)+'</span>':''}</span>`;return part('职业点数',bd.o,bd.ot)+(bd.known?'':'<span class="muted small">（按教育×4 计）</span>')+part('兴趣点数',bd.i,bd.it)}
 function occHTML(v){const oc=occOf(v);if(!WIKI.length)return '<span class="muted small">正在载入职业表…</span>';if(!oc)return '<span class="muted small">职业点数按 教育×4 计算；兴趣点数为 智力×2。</span>';
   return `<div class="occ"><span><span class="label">信用评级</span> <b class="num">${esc(oc.cr||'—')}</b></span><span><span class="label">职业点数</span> ${esc(oc.pt)} = <b class="num">${occPts(v,oc.pt)}</b></span><span><span class="label">兴趣点数</span> 智力×2 = <b class="num">${n(v.chars?.INT)*2}</b></span></div><p class="small"><span class="label">本职技能</span> ${esc(oc.sk||'')}</p>${oc.ct?`<p class="small"><span class="label">关系人</span> ${esc(oc.ct)}</p>`:''}<div class="row"><button type="button" class="btn sm" data-act="markJob">在技能表里标出本职技能</button></div>`}
-function wealth(v){const cr=skVal(v,'credit'),tb=WEALTH[v.era==='现代'?'现代':'1920s'];const r=tb.find(x=>cr>=x[0]&&cr<=x[1])||tb[0];const f=x=>typeof x==='number'?'$'+(cr*x).toLocaleString('en-US'):/^[\d.]+$/.test(x)?'$'+Number(x).toLocaleString('en-US'):x;return{cr,level:r[2],cash:f(r[3]),assets:f(r[4]),spend:f(r[5])}}
+function wealth(v){const cr=skVal(v,'credit'),tb=WEALTH[v.era==='现代'?'现代':'1920s'];const r=tb.find(x=>cr>=x[0]&&cr<=x[1])||tb[0];const f=x=>typeof x==='number'?'$'+(cr*x).toLocaleString('en-US'):/^[\d.]+$/.test(x)?'$'+Number(x).toLocaleString('en-US'):x;return{cr,level:r[2],cash:f(r[3]),assets:f(r[4]),spend:f(r[5]),assetsNum:typeof r[4]==='number'?cr*r[4]:null}}
+const money=x=>{const m=String(x??'').replace(/,/g,'').match(/\d+(\.\d+)?/);return m?Number(m[0]):0};
+const fmt$=x=>'$'+(Math.round(x*100)/100).toLocaleString('en-US');
+function assetLeftHTML(v){const w=wealth(v),rows=(v.assetList||[]).filter(r=>r&&(r.name||r.val)),used=rows.reduce((a,r)=>a+money(r.val),0),blank=rows.filter(r=>r.name&&!money(r.val)).length;
+  if(w.assetsNum==null)return `<span><span class="label">已登记资产</span> <b class="num">${fmt$(used)}</b></span><span class="muted small">这一档信用评级的资产额度是「${esc(w.assets)}」，不计算剩余</span>`;
+  const left=w.assetsNum-used;return `<span><span class="label">资产额度</span> <b class="num">${fmt$(w.assetsNum)}</b></span><span><span class="label">已登记</span> <b class="num">${fmt$(used)}</b></span><span><span class="label">${left<0?'超出':'还剩'}</span> <b class="num ${left<0?'over':''}">${fmt$(Math.abs(left))}</b></span>${blank?`<span class="muted small">有 ${blank} 项没填价值，没有计入</span>`:''}`}
 function assetsHTML(v){const w=wealth(v);return `<span><span class="label">信用评级</span> <b class="num">${w.cr}</b></span><span><span class="label">生活水平</span> <b>${w.level}</b></span><span><span class="label">现金</span> <b class="num">${w.cash}</b></span><span><span class="label">其他资产</span> <b class="num">${w.assets}</b></span><span><span class="label">消费水平</span> <b class="num">${w.spend}</b></span>`}
 function wpnPct(v,sk){if(WSK[sk])return skVal(v,WSK[sk]);const c=(v.custom||[]).find(c=>c.name&&sk&&c.name.includes(sk));return c?cuVal(c):''}
 function rowsHTML(id,v,key,cols,addLabel){const arr=v[key]||[];
@@ -814,7 +819,7 @@ function viewSheets(){
       <div class="derived" id="assets">${assetsHTML(v)}</div>
       <div class="fields">${f('cash','当前现金')}</div>
       <span class="label">其他资产（交通工具、住所、奢侈品、股票等）</span>
-      ${rowsHTML(id,v,'assetList',[['name','资产名称',1.5],['val','价值',1],['note','备注',2]],'添加资产')}</section>
+      ${rowsHTML(id,v,'assetList',[['name','资产名称',1.5],['val','价值',1],['note','备注',2]],'添加资产')}<div class="derived" id="assetLeft">${assetLeftHTML(v)}</div></section>
     <section class="card"><header><h3>随身物品</h3><span class="small muted" id="gearCount">共 ${(v.gear||[]).length} 项</span></header>
       <div class="rows">${gear||'<p class="small muted">还没有物品。点下面的按钮添加，数量可以随时加减，减到 0 的物品会留在列表里方便补充。</p>'}</div>
       <div class="row"><button type="button" class="btn sm pri" data-act="addRow" data-key="gear">＋ 添加物品</button></div></section>`;
@@ -873,7 +878,7 @@ function filterSkills(){
 function afterInvEdit(el){
   const v=cur();if(!v)return;
   const set=(sel,html)=>{const x=$(sel);if(x)x.innerHTML=html};
-  set('#roster',rosterHTML());fitNames();set('#derived',derivedHTML(v));set('#sanDay',sanDayHTML(v));set('#budget',budgetHTML(v));set('#assets',assetsHTML(v));
+  set('#roster',rosterHTML());fitNames();set('#derived',derivedHTML(v));set('#sanDay',sanDayHTML(v));set('#budget',budgetHTML(v));set('#assets',assetsHTML(v));set('#assetLeft',assetLeftHTML(v));
   const fld=el&&el.dataset.f||'';
   if(!el||fld==='occupation'||fld.startsWith('chars.')){set('#occInfo',occHTML(v))}
   if(fld==='occupation'){const h=$('#headOcc');if(h)h.textContent=el.value}
@@ -1094,7 +1099,7 @@ function sheetSections(v){
     ${Object.keys(v.flags||{}).length?`<p class="pm">当前状态：${FLAGS.filter(f=>v.flags[f[0]]).map(f=>f[1]).join('、')}</p>`:''}`);
   S.push(`<h2>技能</h2><p class="pm">加粗为加过点的技能，★ 为本职技能。</p><div class="pskwrap">${skCols.join('')}</div>`);
   S.push(`<h2>武器</h2>${rows(v.weapons,['武器','技能','成功率','伤害','射程','贯穿','每轮','装弹','故障','备注'],['name','skill','pct','dmg','range','imp','rof','ammo','mal','note'])}`);
-  S.push(`<h2>资产与随身物品</h2><p class="pm">生活水平 ${e(w.level)}，现金 ${e(v.cash||w.cash)}，其他资产 ${e(w.assets)}，消费水平 ${e(w.spend)}</p>${rows(v.assetList,['资产','价值','备注'],['name','val','note'])}${rows(v.gear,['数量','物品','价值','用途、备注'],['qty','name','val','note'])}`);
+  S.push(`<h2>资产与随身物品</h2><p class="pm">生活水平 ${e(w.level)}，现金 ${e(v.cash||w.cash)}，其他资产 ${e(w.assets)}${w.assetsNum!=null?'（已登记 '+fmt$((v.assetList||[]).reduce((a,r)=>a+money(r&&r.val),0))+'，还剩 '+fmt$(w.assetsNum-(v.assetList||[]).reduce((a,r)=>a+money(r&&r.val),0))+'）':''}，消费水平 ${e(w.spend)}</p>${rows(v.assetList,['资产','价值','备注'],['name','val','note'])}${rows(v.gear,['数量','物品','价值','用途、备注'],['qty','name','val','note'])}`);
   const bg=BG.filter(([k])=>v.bg&&v.bg[k]&&v.bg[k].t).map(([k,lab])=>`<div class="pbg"><span>${lab}${v.bg[k].k?'（关键连接）':''}</span><p>${e(v.bg[k].t)}</p></div>`).join('');
   if(bg||v.story)S.push(`<h2>背景</h2>${bg}${v.story?`<div class="pbg"><span>个人经历</span><p>${e(v.story)}</p></div>`:''}`);
   const has=(a,ks)=>a&&a.some(r=>ks.some(k=>r[k]));
